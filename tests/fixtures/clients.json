@@ -1,0 +1,182 @@
+[
+  {
+    "address": "0x5a0000000a10",
+    "mapped": true,
+    "hidden": false,
+    "visible": true,
+    "acceptsInput": true,
+    "at": [
+      12,
+      36
+    ],
+    "size": [
+      1512,
+      816
+    ],
+    "workspace": {
+      "address": "1",
+      "id": 1,
+      "type": "normal",
+      "name": "1"
+    },
+    "floating": false,
+    "monitor": 0,
+    "class": "com.microsoft.VSCode",
+    "title": "main.c - project - Visual Studio Code",
+    "initialClass": "com.microsoft.VSCode",
+    "initialTitle": "main.c - project - Visual Studio Code",
+    "pid": 1000,
+    "xwayland": false,
+    "pinned": false,
+    "pinFullscreened": false,
+    "fullscreen": 0,
+    "fullscreenClient": 0,
+    "fullscreenHandler": "default",
+    "allowedOverFullscreen": true,
+    "grouped": [],
+    "tags": [],
+    "swallowing": "0x0",
+    "focusHistoryID": 0,
+    "inhibitingIdle": false,
+    "xdgTag": "",
+    "xdgDescription": "",
+    "contentType": "none",
+    "tearingHint": false,
+    "stableId": "18000010"
+  },
+  {
+    "address": "0x5a0000000b20",
+    "mapped": true,
+    "hidden": false,
+    "visible": true,
+    "acceptsInput": true,
+    "at": [
+      12,
+      36
+    ],
+    "size": [
+      1512,
+      816
+    ],
+    "workspace": {
+      "address": "2",
+      "id": 2,
+      "type": "normal",
+      "name": "2"
+    },
+    "floating": false,
+    "monitor": 0,
+    "class": "chrome-web.whatsapp.com__-Default",
+    "title": "WhatsApp",
+    "initialClass": "chrome-web.whatsapp.com__-Default",
+    "initialTitle": "New Tab - Chromium",
+    "pid": 1001,
+    "xwayland": false,
+    "pinned": false,
+    "pinFullscreened": false,
+    "fullscreen": 0,
+    "fullscreenClient": 0,
+    "fullscreenHandler": "default",
+    "allowedOverFullscreen": true,
+    "grouped": [],
+    "tags": [],
+    "swallowing": "0x0",
+    "focusHistoryID": 1,
+    "inhibitingIdle": false,
+    "xdgTag": "",
+    "xdgDescription": "",
+    "contentType": "none",
+    "tearingHint": false,
+    "stableId": "18000011"
+  },
+  {
+    "address": "0x5a0000000c30",
+    "mapped": true,
+    "hidden": false,
+    "visible": true,
+    "acceptsInput": true,
+    "at": [
+      17,
+      36
+    ],
+    "size": [
+      1502,
+      816
+    ],
+    "workspace": {
+      "address": "3",
+      "id": 3,
+      "type": "normal",
+      "name": "3"
+    },
+    "floating": false,
+    "monitor": 0,
+    "class": "kitty",
+    "title": "~",
+    "initialClass": "kitty",
+    "initialTitle": "~",
+    "pid": 1002,
+    "xwayland": false,
+    "pinned": false,
+    "pinFullscreened": false,
+    "fullscreen": 0,
+    "fullscreenClient": 0,
+    "fullscreenHandler": "scrolling",
+    "allowedOverFullscreen": true,
+    "grouped": [],
+    "tags": [],
+    "swallowing": "0x0",
+    "focusHistoryID": 2,
+    "inhibitingIdle": false,
+    "xdgTag": "",
+    "xdgDescription": "",
+    "contentType": "none",
+    "tearingHint": false,
+    "stableId": "18000012"
+  },
+  {
+    "address": "0x5a0000000d40",
+    "mapped": true,
+    "hidden": false,
+    "visible": true,
+    "acceptsInput": true,
+    "at": [
+      12,
+      36
+    ],
+    "size": [
+      1512,
+      816
+    ],
+    "workspace": {
+      "address": "4",
+      "id": 4,
+      "type": "normal",
+      "name": "4"
+    },
+    "floating": false,
+    "monitor": 0,
+    "class": "com.microsoft.VSCode",
+    "title": "main.c - project - Visual Studio Code",
+    "initialClass": "com.microsoft.VSCode",
+    "initialTitle": "main.c - project - Visual Studio Code",
+    "pid": 1003,
+    "xwayland": false,
+    "pinned": false,
+    "pinFullscreened": false,
+    "fullscreen": 0,
+    "fullscreenClient": 0,
+    "fullscreenHandler": "default",
+    "allowedOverFullscreen": true,
+    "grouped": [],
+    "tags": [],
+    "swallowing": "0x0",
+    "focusHistoryID": 3,
+    "inhibitingIdle": false,
+    "xdgTag": "",
+    "xdgDescription": "",
+    "contentType": "none",
+    "tearingHint": false,
+    "stableId": "18000013"
+  }
+]

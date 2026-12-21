@@ -24,12 +24,16 @@ needed at phase 3.
 | cairo | 1.18.6 |
 | wayland-client | 1.26.0 |
 | libpng | 1.6.59 |
+| json-c | 0.19 — part of every Arch install (systemd → cryptsetup → json-c) |
 | `wlr-layer-shell` XML | **not installed** — must be vendored |
 | Hyprland plugin headers | present at `/usr/include/hyprland/src/plugins/PluginAPI.hpp` |
 
-## Open decision: window backend
+## Decision: window backend
 
-Needed at phase 3. Phases 0–2 do not depend on it.
+**Option A, taken at phase 3** (2026-12-22), as recommended below. Phase 3's
+tracker reads Hyprland IPC, which only a standalone client needs. Phase 4 is
+where layer-shell behaviour under gaps and rounding is tested; if it falls
+short, this is the decision to revisit.
 
 ### Option A — standalone Wayland client (recommended)
 
@@ -198,16 +202,61 @@ even for a full-screen window.
 Hyprland IPC: which windows exist, where they are, which is focused, and what
 their `class` is.
 
-- [ ] IPC client for `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE`
-- [ ] Event subscription: `openwindow`, `closewindow`, `activewindow`,
-      `movewindow`, `resizewindow`, `workspace`, `monitoradded`/`monitorremoved`
-- [ ] Window list reconciliation, mirroring `reconcile.c`'s job
-- [ ] Map Wayland `class` to `apps.conf` rules (macOS matched process-name
+- [x] IPC client for `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE`
+- [x] Event subscription: `openwindow`, `closewindow`, `activewindowv2`,
+      `movewindowv2`, `workspacev2`, `monitoraddedv2`/`monitorremovedv2`, and
+      the fullscreen, floating, pin, group and special-workspace events
+- [x] Window list reconciliation, mirroring `reconcile.c`'s job
+- [x] Map Wayland `class` to `apps.conf` rules (macOS matched process-name
       prefixes; the longest match still wins)
-- [ ] Hide while live-resizing, as the macOS app does
+- [x] Hide while live-resizing, as the macOS app does
 
 **Gate:** scripted IPC fixtures drive the tracker; state follows window
 open/close/move/focus correctly with no compositor connection needed.
+
+**Gate passed.** `build/tracker-test` (part of `make test`, under ASan/UBSan)
+drives the tracker from real Hyprland 0.57 replies (`tests/fixtures/`, titles
+and ids replaced) and from scripted scenarios: open, close, focus, missed
+events, dragging, live resize, workspace switches, special workspaces,
+pinned, fullscreen and maximized, hidden tabs, two outputs including a rotated
+one, and unplugging. It also runs the IPC client and the live loop end to end
+against a fake Hyprland serving both sockets from a temp directory, with event
+lines split across reads. 30 of 30 repeated runs pass.
+
+`omarchy-sweaters --track` follows the real compositor and prints every change.
+At 20 Hz polling it uses about 1.3% of one core.
+
+#### How it was done
+
+- `src/hypr/ipc.c` — socket paths, one-shot requests, and an event-line
+  splitter that copes with any read boundary.
+- `src/track/tracker.c` — a pure state machine: JSON snapshots and event lines
+  in, `added` / `removed` / `changed` callbacks out. No sockets, so tests need
+  no compositor. JSON via json-c.
+- `src/track/live.c` — the loop phase 4 will draw from.
+- `src/track/appid.c` — Wayland class → rule name.
+
+Findings that change the plan:
+
+- **Hyprland has no `resizewindow` event**, and no event at all when a window
+  moves or resizes within its workspace (checked against the 0.57 binary).
+  Geometry only arrives in `j/clients` snapshots, so the daemon polls every
+  50 ms — the same interval as the macOS reconcile loop — and events only make
+  it react sooner. Phase 4 must judge whether 20 Hz is smooth enough while
+  dragging, or poll faster while something is moving.
+- **Omarchy web apps** are Chromium `--app` windows with classes like
+  `chrome-web.whatsapp.com__-Default`. A plain prefix match dresses every one
+  of them as Chrome; the host is mapped to its own sweater instead (WhatsApp,
+  ChatGPT, Discord, Spotify, Notion, Zoom…), and unknown hosts get none.
+- Reverse-DNS classes (`com.microsoft.VSCode`, `com.mitchellh.ghostty`) are
+  mapped to the macOS rule names. Only the same app on both platforms is
+  mapped: Linux terminals do not inherit Apple Terminal's sweater.
+
+Visibility rules the tracker applies (phase 4 draws exactly what is `shown`):
+on an active workspace or pinned; not hidden (inactive tabs); not resizing;
+not truly fullscreen; not covered by a fullscreen or maximized window on the
+same workspace; and, when a special workspace is open on a monitor, only its
+windows.
 
 ### Phase 4 — Overlay drawing
 

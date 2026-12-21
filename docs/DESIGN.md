@@ -53,6 +53,7 @@ is ever packaged as a plugin, it is a hosted QML `Item` with its own
 | wayland-client + `wlr-layer-shell` | Overlay surfaces (protocol XML vendored, MIT) |
 | cairo | 2D rendering, replacing CoreGraphics |
 | libpng | Chart PNG loading, replacing ImageIO |
+| json-c | Parsing Hyprland IPC replies |
 | pkg-config, make | Build |
 
 No credentials, no network endpoints, no privileged operations, no `sudo`.
@@ -96,10 +97,14 @@ Live-window probes must not run unattended: they create visible windows.
 - Marketplace submission — not a prerequisite for the port.
 - Intel/older-macOS concerns from the original are irrelevant here.
 
+## Decisions
+
+- **Window backend** (phase 3): the standalone layer-shell client, tracking
+  windows over Hyprland IPC. Revisit only if phase 4 shows overlays cannot
+  follow windows well enough; see PLAN.md.
+
 ## Open decisions
 
-- **Window backend** (phase 3): standalone layer-shell client vs Hyprland
-  plugin. Recommendation is the standalone client; see PLAN.md.
 - **Control surface** (phase 5/6): CLI-only, or CLI plus a bar widget.
 - **Config location:** `~/.config/omarchy-sweaters/` is assumed; confirm
   against Omarchy conventions before phase 5.

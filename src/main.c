@@ -1,16 +1,19 @@
 // Omarchy Sweaters — entry point.
 //
-// Phase 0: prove the toolchain, the vendored layer-shell protocol and the
-// Wayland connection. There is no renderer and no window tracking yet; this
-// connects, reports what the compositor offers, and exits.
+// Phase 3: window tracking works (--track); sweaters are not drawn on screen
+// until phase 4. --probe still reports what the compositor offers.
 
+#include <inttypes.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "knit/apps.h"
+#include "track/live.h"
 #include "wayland.h"
 
-#define SW_VERSION "0.0.1-phase0"
+#define SW_VERSION "0.0.3-phase3"
 
 static void usage(FILE *out) {
   fprintf(out,
@@ -21,8 +24,9 @@ static void usage(FILE *out) {
           "  -h, --help      show this help and exit\n"
           "  -V, --version   show the version and exit\n"
           "  --probe         connect, report compositor globals, exit\n"
+          "  --track         follow Hyprland's windows and print every change\n"
           "\n"
-          "Phase 0 has no renderer: --probe is the only working mode.\n",
+          "Sweaters are not drawn on screen yet (phase 4).\n",
           SW_VERSION);
 }
 
@@ -56,8 +60,67 @@ static int probe(void) {
   return ok ? 0 : 1;
 }
 
+// ---- --track ----------------------------------------------------------------
+
+static volatile sig_atomic_t g_stop;
+
+static void on_signal(int sig) {
+  (void)sig;
+  g_stop = 1;
+}
+
+static void print_window(char tag, const struct sw_window *w, unsigned what) {
+  const struct app_rule *rule = knit_app_rule(w->app);
+  printf("%c 0x%" PRIx64 " %-22s ws=%-3d mon=%d %dx%d+%d+%d%s%s%s sweater=%s",
+         tag, w->address, w->app, w->workspace, w->monitor,
+         w->rect.w, w->rect.h, w->rect.x, w->rect.y,
+         w->shown ? " shown" : " hidden", w->focused ? " focused" : "",
+         w->resizing ? " resizing" : "",
+         rule ? (rule->chart[0] ? rule->chart : "plain") : "none");
+  if (what) {
+    printf("  [");
+    const char *sep = "";
+    static const char *const names[] = {"geometry", "shown", "focus", "app", "monitor"};
+    for (int i = 0; i < 5; i++)
+      if (what & (1u << i)) { printf("%s%s", sep, names[i]); sep = ","; }
+    printf("]");
+  }
+  printf("\n");
+  fflush(stdout);
+}
+
+static void track_added(void *ctx, const struct sw_window *w) {
+  (void)ctx;
+  print_window('+', w, 0);
+}
+
+static void track_removed(void *ctx, uint64_t address) {
+  (void)ctx;
+  printf("- 0x%" PRIx64 "\n", address);
+  fflush(stdout);
+}
+
+static void track_changed(void *ctx, const struct sw_window *w, unsigned what) {
+  (void)ctx;
+  print_window('~', w, what);
+}
+
+static int track(void) {
+  knit_apps_load();
+  struct sigaction sa = { .sa_handler = on_signal };
+  sigaction(SIGINT, &sa, NULL);
+  sigaction(SIGTERM, &sa, NULL);
+
+  struct sw_tracker t;
+  sw_tracker_init(&t, (struct sw_tracker_listener){
+      .added = track_added, .removed = track_removed, .changed = track_changed });
+  int status = sw_live_run(&t, &g_stop);
+  sw_tracker_free(&t);
+  return status;
+}
+
 int main(int argc, char **argv) {
-  bool do_probe = false;
+  bool do_probe = false, do_track = false;
 
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i];
@@ -73,16 +136,18 @@ int main(int argc, char **argv) {
       do_probe = true;
       continue;
     }
+    if (strcmp(a, "--track") == 0) {
+      do_track = true;
+      continue;
+    }
     fprintf(stderr, "omarchy-sweaters: unknown option '%s'\n\n", a);
     usage(stderr);
     return 2;
   }
 
-  if (!do_probe) {
-    fprintf(stderr, "omarchy-sweaters: nothing to do yet (phase 0).\n\n");
-    usage(stderr);
-    return 2;
-  }
-
-  return probe();
+  if (do_probe) return probe();
+  if (do_track) return track();
+  fprintf(stderr, "omarchy-sweaters: nothing to do yet; try --track.\n\n");
+  usage(stderr);
+  return 2;
 }

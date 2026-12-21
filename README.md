@@ -6,9 +6,9 @@ A Linux/Wayland port of [Window Sweaters](https://github.com/saragordic/window-s
 for macOS. Same procedural knit renderer, same 37 hand-picked colourways, same
 chart format — running on Omarchy instead of Apple Silicon.
 
-**Status: phase 2 (offline preview) complete.** The renderer runs on Linux with
-no macOS dependencies, and its output matches the macOS catalogue; the daemon
-still only connects to Wayland and binds layer-shell. See [PLAN.md](PLAN.md) for the phase-by-phase
+**Status: phase 3 (window tracking) complete.** The renderer runs on Linux and
+matches the macOS catalogue, and the daemon follows Hyprland's windows
+(`--track`); sweaters are not drawn on screen until phase 4. See [PLAN.md](PLAN.md) for the phase-by-phase
 port plan, [docs/DESIGN.md](docs/DESIGN.md) for the design record, and
 [docs/PORTING.md](docs/PORTING.md) for how the CoreGraphics surface was ported
 to cairo.
@@ -55,7 +55,7 @@ explains why, and documents where the two libraries genuinely differ.
 ## Build
 
 Requirements: `clang` or `gcc`, `make`, `pkg-config`, `wayland-scanner`, and
-development packages for cairo, libpng and wayland-client. The `wlr-layer-shell`
+development packages for cairo, libpng, json-c and wayland-client. The `wlr-layer-shell`
 and `xdg-shell` protocol XML are vendored, so the build does not depend on the
 system protocol packages.
 
@@ -64,7 +64,7 @@ make check-deps          # confirm the toolchain and libraries are present
 make                    # build build/omarchy-sweaters and build/sweater-preview
 make core               # build only build/libsweater-core.a (the renderer)
 make EXTRA_CFLAGS=-Werror   # strict build
-make test               # renderer pixel checks + collection test (ASan/UBSan)
+make test               # renderer pixel checks, collection and tracker tests
 make preview            # outputs/collection-preview.png, ten sweaters
 make catalogue          # outputs/collection/, named like the macOS docs/collection
 make bench              # redraw timings at three window sizes
@@ -75,6 +75,7 @@ Current binaries:
 
 ```sh
 ./build/omarchy-sweaters --probe    # connect, report compositor globals, exit
+./build/omarchy-sweaters --track    # follow Hyprland's windows, print each change
 ./build/sweater-preview             # run the renderer checks
 ./build/sweater-preview out.png     # one preview sheet; other modes in tests/render.c main()
 ```

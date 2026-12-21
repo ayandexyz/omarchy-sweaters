@@ -5,7 +5,7 @@
 # later phases.
 #
 # Requirements: clang or gcc, make, pkg-config, wayland-scanner, and dev
-# packages for wayland-client, cairo and libpng.
+# packages for wayland-client, cairo, libpng and json-c.
 
 CC      ?= cc
 PKG_CFG ?= pkg-config
@@ -43,6 +43,8 @@ CAIRO_CFLAGS   := $(shell $(PKG_CFG) --cflags cairo)
 CAIRO_LIBS     := $(shell $(PKG_CFG) --libs cairo)
 PNG_CFLAGS     := $(shell $(PKG_CFG) --cflags libpng)
 PNG_LIBS       := $(shell $(PKG_CFG) --libs libpng)
+JSON_CFLAGS    := $(shell $(PKG_CFG) --cflags json-c)
+JSON_LIBS      := $(shell $(PKG_CFG) --libs json-c)
 
 # CFLAGS stays overridable (make CFLAGS=-O0), but the flags this build needs
 # live in ALL_CFLAGS so a command-line override cannot drop the include paths.
@@ -51,8 +53,8 @@ CFLAGS       ?= -O2 -g
 EXTRA_CFLAGS ?=
 ALL_CFLAGS   := $(CFLAGS) $(EXTRA_CFLAGS) -std=c99 -D_GNU_SOURCE -Wall -Wextra \
                 -Isrc -I$(BUILD)
-ALL_CFLAGS   += $(WAYLAND_CFLAGS) $(CAIRO_CFLAGS) $(PNG_CFLAGS)
-LDLIBS       += $(WAYLAND_LIBS) $(CAIRO_LIBS) $(PNG_LIBS)
+ALL_CFLAGS   += $(WAYLAND_CFLAGS) $(CAIRO_CFLAGS) $(PNG_CFLAGS) $(JSON_CFLAGS)
+LDLIBS       += $(WAYLAND_LIBS) $(CAIRO_LIBS) $(PNG_LIBS) $(JSON_LIBS)
 
 # The renderer core: platform-neutral, no compositor, no window system. It is
 # built as a static archive so both the daemon and the phase 2 preview CLI can
@@ -63,14 +65,20 @@ KNIT_SRC := src/knit/knit.c src/knit/chart.c src/knit/apps.c
 CORE_OBJ := $(GFX_SRC:src/%.c=$(BUILD)/%.o) $(KNIT_SRC:src/%.c=$(BUILD)/%.o)
 CORE_LIB := $(BUILD)/libsweater-core.a
 
+# Window tracking: Hyprland IPC and the tracker state machine. Kept out of the
+# renderer archive, which stays free of compositor code.
+TRACK_SRC  := src/hypr/ipc.c src/track/appid.c src/track/tracker.c src/track/live.c
+TRACK_OBJ  := $(TRACK_SRC:src/%.c=$(BUILD)/%.o)
+
 DAEMON_SRC := src/main.c src/wayland.c
-DAEMON_OBJ := $(DAEMON_SRC:src/%.c=$(BUILD)/%.o)
+DAEMON_OBJ := $(DAEMON_SRC:src/%.c=$(BUILD)/%.o) $(TRACK_OBJ)
 
 # Offline preview and verification, ported from the macOS tests/render.c and
 # tests/collection_test.c. No compositor needed: they render to PNG and check
 # pixels. The collection test runs under sanitizers, as it does upstream.
 PREVIEW     := $(BUILD)/sweater-preview
 COLL_TEST   := $(BUILD)/collection-test
+TRACK_TEST  := $(BUILD)/tracker-test
 TEST_CFLAGS := $(ALL_CFLAGS) -Itests
 SAN_FLAGS   := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
 OUTPUTS     := outputs
@@ -90,9 +98,17 @@ $(COLL_TEST): tests/collection_test.c tests/catalogue.h $(GFX_SRC) $(KNIT_SRC)
 	$(CC) $(TEST_CFLAGS) $(SAN_FLAGS) -o $@ tests/collection_test.c $(GFX_SRC) $(KNIT_SRC) \
 		$(LDFLAGS) $(CAIRO_LIBS) $(PNG_LIBS) -lm -lpthread
 
-test: $(PREVIEW) $(COLL_TEST)
+# Drives the tracker from tests/fixtures and the IPC client against a fake
+# Hyprland socket. No compositor involved.
+$(TRACK_TEST): tests/tracker_test.c tests/fixtures/clients.json tests/fixtures/monitors.json \
+               $(TRACK_SRC) $(GFX_SRC) $(KNIT_SRC) $(wildcard src/hypr/*.h src/track/*.h)
+	$(CC) $(TEST_CFLAGS) $(SAN_FLAGS) -o $@ tests/tracker_test.c $(TRACK_SRC) $(GFX_SRC) $(KNIT_SRC) \
+		$(LDFLAGS) $(JSON_LIBS) $(CAIRO_LIBS) $(PNG_LIBS) -lm -lpthread
+
+test: $(PREVIEW) $(COLL_TEST) $(TRACK_TEST)
 	$(COLL_TEST)
 	$(PREVIEW)
+	$(TRACK_TEST)
 
 # One sheet of ten sweaters, as `make preview` does upstream.
 preview: $(PREVIEW)
@@ -129,7 +145,7 @@ clean:
 	rm -rf $(BUILD)
 
 check-deps:
-	@for p in wayland-client cairo libpng; do \
+	@for p in wayland-client cairo libpng json-c; do \
 		$(PKG_CFG) --exists $$p && echo "ok       $$p" || { echo "MISSING  $$p"; exit 1; }; \
 	done
 	@command -v wayland-scanner >/dev/null && echo "ok       wayland-scanner" \

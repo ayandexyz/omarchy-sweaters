@@ -1,0 +1,75 @@
+[
+  {
+    "id": 0,
+    "name": "eDP-1",
+    "description": "Built-in display",
+    "make": "",
+    "model": "",
+    "serial": "",
+    "width": 1920,
+    "height": 1080,
+    "physicalWidth": 340,
+    "physicalHeight": 190,
+    "refreshRate": 60.038,
+    "x": 0,
+    "y": 0,
+    "activeWorkspace": {
+      "address": "1",
+      "id": 1,
+      "type": "normal",
+      "name": "1"
+    },
+    "specialWorkspace": {
+      "address": "",
+      "type": "",
+      "name": ""
+    },
+    "reserved": [
+      0,
+      24,
+      0,
+      0
+    ],
+    "scale": 1.25,
+    "transform": 0,
+    "focused": true,
+    "dpmsStatus": true,
+    "vrr": false,
+    "solitary": "0",
+    "solitaryBlockedBy": [
+      "WINDOWED",
+      "CANDIDATE"
+    ],
+    "activelyTearing": false,
+    "tearingBlockedBy": [
+      "NOT_TORN",
+      "USER",
+      "CANDIDATE"
+    ],
+    "directScanoutTo": "0",
+    "directScanoutBlockedBy": [
+      "USER",
+      "CANDIDATE"
+    ],
+    "disabled": false,
+    "currentFormat": "XRGB8888",
+    "mirrorOf": "none",
+    "availableModes": [
+      "1920x1080@60.04Hz",
+      "1920x1080@40.03Hz"
+    ],
+    "colorManagementPreset": "srgb",
+    "sdrBrightness": 1,
+    "sdrSaturation": 1,
+    "sdrMinLuminance": 0.2,
+    "sdrMaxLuminance": 80,
+    "hardwareCursorsInUse": true,
+    "hardwareDetails": {
+      "backend": "drm",
+      "hdr": false,
+      "chroma": true,
+      "bt2020": false,
+      "vrrCapable": false
+    }
+  }
+]
