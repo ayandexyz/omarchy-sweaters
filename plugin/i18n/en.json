@@ -1,0 +1,16 @@
+{
+  "tooltip.on": "Sweaters on",
+  "tooltip.paused": "Sweaters paused",
+  "title": "Sweaters",
+  "notRunning": "The sweater daemon is not running. Start it with omarchy-sweaters.",
+  "thisApp": "This app: %1",
+  "width": "Width",
+  "pattern": "Pattern",
+  "pattern.byApp": "By app",
+  "pattern.zigzag": "Zigzag",
+  "pattern.none": "Plain",
+  "inactive": "Unfocused windows",
+  "inactive.colour": "Colour",
+  "inactive.dim": "Dim",
+  "inactive.grey": "Grey"
+}

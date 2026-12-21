@@ -46,23 +46,26 @@ static int save(struct sw_settings *s, const char *what) {
   return status;
 }
 
-// The focused window's class, for `app off` with no argument.
-static bool focused_class(char *out, size_t cap) {
+// The focused window's class, for `app off` with no argument. `quiet` skips
+// the error messages, for `status`, where no Hyprland is not an error.
+static bool focused_class_q(char *out, size_t cap, bool quiet) {
   char err[256];
   char *reply = hypr_request("j/activewindow", err, sizeof err);
   if (!reply) {
-    fprintf(stderr, "omarchy-sweaters: %s\n", err);
+    if (!quiet) fprintf(stderr, "omarchy-sweaters: %s\n", err);
     return false;
   }
   json_object *root = json_tokener_parse(reply), *v;
   bool ok = root && json_object_object_get_ex(root, "class", &v)
             && json_object_get_string(v) && *json_object_get_string(v);
   if (ok) snprintf(out, cap, "%s", json_object_get_string(v));
-  else fprintf(stderr, "omarchy-sweaters: no focused window; name a class\n");
+  else if (!quiet) fprintf(stderr, "omarchy-sweaters: no focused window; name a class\n");
   json_object_put(root);
   free(reply);
   return ok;
 }
+
+static bool focused_class(char *out, size_t cap) { return focused_class_q(out, cap, false); }
 
 static int cmd_status(void) {
   struct sw_settings s;
@@ -75,6 +78,10 @@ static int cmd_status(void) {
   printf("apps:     %s by default\n", s.apps_on ? "on" : "off");
   for (int i = 0; i < s.exception_count; i++)
     printf("          %-3s %s\n", s.exceptions[i].on ? "on" : "off", s.exceptions[i].cls);
+  // The bar widget reads this line to label its "this app" switch.
+  char cls[SW_CLASS_MAX];
+  if (focused_class_q(cls, sizeof cls, true))
+    printf("focused:  %s %s\n", sw_settings_app_on(&s, cls) ? "on" : "off", cls);
   printf("config:   %s\n", sw_config_dir());
   sw_settings_free(&s);
   return 0;

@@ -109,7 +109,14 @@ Live-window probes must not run unattended: they create visible windows.
   (`$XDG_CONFIG_HOME` honoured), holding `settings.conf`, `apps.conf` and
   `charts/`. This matches how Omarchy keeps per-app config under `~/.config`.
 - **Control** (phase 5): files plus inotify, no socket; see IPC above.
+- **Install and autostart** (phase 6): per-user, no sudo; a systemd user unit
+  on `graphical-session.target` (Omarchy's uwsm session provides it) rather
+  than a line in the user's `autostart.lua`.
+- **Bar widget** (phase 6): yes, as a hosted shell plugin under
+  `~/.config/omarchy/plugins/io.github.ayandexyz.omarchy-sweaters/`, a thin
+  front end over the CLI. It never draws sweaters or talks to the daemon.
 
 ## Open decisions
 
-- **Bar widget** (phase 6): whether to add one on top of the CLI.
+- **Publishing**: whether to package for the AUR and list the widget in the
+  Omarchy plugin catalogue. Both need the project published first.

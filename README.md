@@ -6,10 +6,10 @@ A Linux/Wayland port of [Window Sweaters](https://github.com/saragordic/window-s
 for macOS. Same procedural knit renderer, same 37 hand-picked colourways, same
 chart format — running on Omarchy instead of Apple Silicon.
 
-**Status: phase 5 (config and control) complete.** Run `./build/omarchy-sweaters`
-and every window on screen wears a sweater, following it as it moves; pause it,
-turn apps off, change width or pattern, and every change applies at once.
-There is no installer or autostart yet (phase 6). See [PLAN.md](PLAN.md) for the phase-by-phase
+**Status: phase 6 (packaging) complete.** `make install` puts a sweater on
+every window from now on, starts with each session, and adds a bar widget to
+pause it or change width, pattern and the unfocused look; `make uninstall`
+takes it all away again. Phase 7 is polish. See [PLAN.md](PLAN.md) for the phase-by-phase
 port plan, [docs/DESIGN.md](docs/DESIGN.md) for the design record, and
 [docs/PORTING.md](docs/PORTING.md) for how the CoreGraphics surface was ported
 to cairo.
@@ -53,6 +53,35 @@ explains why, and documents where the two libraries genuinely differ.
 | `autoyarn.m` (icon colour sampling) | `.desktop` entries + icon theme |
 | Accessibility focus tracking | Hyprland IPC `activewindow` |
 
+## Install
+
+For the current user, no sudo:
+
+```sh
+make install          # or scripts/install.sh [--no-autostart] [--no-widget]
+```
+
+That builds the program and puts, and only puts:
+
+| Where | What |
+| --- | --- |
+| `~/.local/bin/omarchy-sweaters` | the program |
+| `~/.config/systemd/user/omarchy-sweaters.service` | starts it with every session, now too |
+| `~/.config/omarchy/plugins/io.github.ayandexyz.omarchy-sweaters/` | the bar widget: left click for options, right click to pause |
+
+Your settings live in `~/.config/omarchy-sweaters/`, made on first run.
+Running `make install` again upgrades in place. Logs:
+`journalctl --user -u omarchy-sweaters`.
+
+To remove it:
+
+```sh
+make uninstall        # or scripts/uninstall.sh --purge to drop your settings too
+```
+
+Uninstalling stops the daemon, takes the widget off the bar and deletes every
+file above. Your settings are kept unless you pass `--purge`.
+
 ## Build
 
 Requirements: `clang` or `gcc`, `make`, `pkg-config`, `wayland-scanner`, and
@@ -65,7 +94,7 @@ make check-deps          # confirm the toolchain and libraries are present
 make                    # build build/omarchy-sweaters and build/sweater-preview
 make core               # build only build/libsweater-core.a (the renderer)
 make EXTRA_CFLAGS=-Werror   # strict build
-make test               # renderer, collection, tracker, scene and config tests
+make test               # renderer, collection, tracker, scene, config, install tests
 make preview            # outputs/collection-preview.png, ten sweaters
 make catalogue          # outputs/collection/, named like the macOS docs/collection
 make bench              # redraw timings at three window sizes

@@ -1,0 +1,253 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+import qs.Commons as Commons
+import qs.Ui
+
+// Bar control for Omarchy Sweaters. The daemon is a separate program; this
+// widget only edits its settings through the `omarchy-sweaters` command, and
+// the daemon applies each change the moment the file is saved.
+//
+// State comes from settings.conf itself, watched, so the icon follows a
+// change made anywhere (the command line, a hand edit) and nothing polls.
+// The one process the widget starts, `omarchy-sweaters status`, runs only
+// when the card opens, to learn whether the daemon runs and which app is
+// focused.
+BarWidget {
+  id: root
+  moduleName: "io.github.ayandexyz.omarchy-sweaters"
+  implicitWidth: button.implicitWidth
+  implicitHeight: button.implicitHeight
+
+  // From settings.conf. Named so as not to shadow Item's own `enabled`.
+  property bool knitting: true
+  property string widthValue: "12"
+  property string patternValue: "by-app"
+  property string inactiveValue: "colour"
+
+  // From `omarchy-sweaters status`, refreshed whenever the card opens.
+  property bool daemonRunning: true
+  property string focusedClass: ""
+  property bool focusedOn: true
+
+  property bool popupOpen: false
+  function close() { popupOpen = false }
+
+  readonly property string settingsPath:
+    (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config")
+    + "/omarchy-sweaters/settings.conf"
+
+  // The commands' own vocabularies. A value only ever reaches a shell
+  // command after matching one of these, never from a file or another process.
+  readonly property var widths: ["6", "8", "12", "14", "18", "28"]
+  readonly property var patterns: ["by-app", "zigzag", "none"]
+  readonly property var looks: ["colour", "dim", "grey"]
+
+  Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
+  function sweaters(args) {
+    root.bar.run("omarchy-sweaters " + args)
+  }
+
+  // settings.conf is `key = value` with # comments; missing keys keep the
+  // daemon's defaults, so start from those on every read.
+  function readSettings(text) {
+    let knitting = true, width = "12", pattern = "by-app", look = "colour"
+    for (const raw of String(text || "").split("\n")) {
+      const line = raw.replace(/#.*/, "").trim()
+      const eq = line.indexOf("=")
+      if (eq < 0) continue
+      const key = line.slice(0, eq).trim().toLowerCase()
+      const value = line.slice(eq + 1).trim()
+      if (key === "enabled") knitting = !/^(no|false|off|0)$/i.test(value)
+      else if (key === "width" && isFinite(Number(value))) width = String(Number(value))
+      else if (key === "pattern") pattern = value
+      else if (key === "inactive") look = value.toLowerCase().replace("gray", "grey").replace("color", "colour")
+    }
+    root.knitting = knitting
+    root.widthValue = width
+    root.patternValue = pattern
+    root.inactiveValue = look
+  }
+
+  // Only two lines matter: "daemon: running" and "focused: on <class>".
+  function readStatus(text) {
+    let running = false, cls = "", on = true
+    for (const line of String(text || "").split("\n")) {
+      const daemon = line.match(/^daemon:\s+(.*)$/)
+      if (daemon) running = daemon[1].trim() === "running"
+      const focused = line.match(/^focused:\s+(on|off)\s+(.+)$/)
+      if (focused) {
+        on = focused[1] === "on"
+        cls = focused[2].trim().slice(0, 128)
+      }
+    }
+    root.daemonRunning = running
+    root.focusedClass = cls
+    root.focusedOn = on
+  }
+
+  onPopupOpenChanged: if (popupOpen && !statusProcess.running) statusProcess.running = true
+
+  FileView {
+    path: root.settingsPath
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: root.readSettings(text())
+    onLoadFailed: root.readSettings("")
+  }
+
+  Process {
+    id: statusProcess
+    running: false
+    command: ["omarchy-sweaters", "status"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.readStatus(text)
+    }
+  }
+
+  WidgetButton {
+    id: button
+    anchors.fill: parent
+    bar: root.bar
+    // nf-md-tshirt_crew when knitting, its outline when paused.
+    text: root.knitting ? "\u{F0A7B}" : "\u{F053F}"
+    tooltipText: root.knitting ? strings.t("tooltip.on") : strings.t("tooltip.paused")
+    onPressed: function(mouseButton) {
+      // Right click pauses or resumes straight from the bar.
+      if (mouseButton === Qt.RightButton) root.sweaters("toggle")
+      else root.popupOpen = !root.popupOpen
+    }
+  }
+
+  PopupCard {
+    id: popup
+    anchorItem: root
+    bar: root.bar
+    owner: root
+    open: root.popupOpen
+    contentWidth: popup.fittedContentWidth(Style.space(300))
+    contentHeight: popup.fittedContentHeight(column.implicitHeight)
+
+    Column {
+      id: column
+      width: parent.width
+      spacing: Style.space(8)
+
+      Item {
+        width: parent.width
+        height: Math.max(title.implicitHeight, knitSwitch.implicitHeight)
+
+        Text {
+          id: title
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: strings.t("title")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.subtitle
+          font.bold: true
+        }
+        ToggleSwitch {
+          id: knitSwitch
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          checked: root.knitting
+          foreground: Commons.Color.popups.text
+          onToggled: root.sweaters(root.knitting ? "pause" : "resume")
+        }
+      }
+
+      Text {
+        width: parent.width
+        visible: !root.daemonRunning
+        wrapMode: Text.Wrap
+        textFormat: Text.PlainText
+        text: strings.t("notRunning")
+        color: Commons.Color.popups.text
+        opacity: 0.75
+        font.family: Style.font.family
+        font.pixelSize: Style.font.bodySmall
+      }
+
+      Item {
+        width: parent.width
+        height: Math.max(appLabel.implicitHeight, appSwitch.implicitHeight)
+        visible: root.focusedClass !== ""
+
+        Text {
+          id: appLabel
+          anchors.left: parent.left
+          anchors.right: appSwitch.left
+          anchors.rightMargin: Style.space(8)
+          anchors.verticalCenter: parent.verticalCenter
+          elide: Text.ElideRight
+          // The class comes from another program: plain text only.
+          textFormat: Text.PlainText
+          text: strings.t("thisApp").arg(root.focusedClass)
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+        ToggleSwitch {
+          id: appSwitch
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          checked: root.focusedOn
+          foreground: Commons.Color.popups.text
+          onToggled: {
+            // The command acts on the focused window, which the bar never
+            // takes focus from, so the class is not passed to a shell.
+            root.sweaters("app " + (root.focusedOn ? "off" : "on"))
+            root.focusedOn = !root.focusedOn
+          }
+        }
+      }
+
+      PanelSectionHeader {
+        text: strings.t("width")
+        foreground: Commons.Color.popups.text
+      }
+      ButtonGroup {
+        options: root.widths
+        value: root.widthValue
+        foreground: Commons.Color.popups.text
+        onChanged: function(v) { if (root.widths.indexOf(v) >= 0) root.sweaters("width " + v) }
+      }
+
+      PanelSectionHeader {
+        text: strings.t("pattern")
+        foreground: Commons.Color.popups.text
+      }
+      ButtonGroup {
+        options: [
+          { value: "by-app", label: strings.t("pattern.byApp") },
+          { value: "zigzag", label: strings.t("pattern.zigzag") },
+          { value: "none", label: strings.t("pattern.none") }
+        ]
+        value: root.patternValue
+        foreground: Commons.Color.popups.text
+        onChanged: function(v) { if (root.patterns.indexOf(v) >= 0) root.sweaters("pattern " + v) }
+      }
+
+      PanelSectionHeader {
+        text: strings.t("inactive")
+        foreground: Commons.Color.popups.text
+      }
+      ButtonGroup {
+        options: [
+          { value: "colour", label: strings.t("inactive.colour") },
+          { value: "dim", label: strings.t("inactive.dim") },
+          { value: "grey", label: strings.t("inactive.grey") }
+        ]
+        value: root.inactiveValue
+        foreground: Commons.Color.popups.text
+        onChanged: function(v) { if (root.looks.indexOf(v) >= 0) root.sweaters("inactive " + v) }
+      }
+    }
+  }
+}

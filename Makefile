@@ -88,7 +88,7 @@ TEST_CFLAGS := $(ALL_CFLAGS) -Itests
 SAN_FLAGS   := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
 OUTPUTS     := outputs
 
-.PHONY: all clean check-deps core preview catalogue bench test
+.PHONY: all clean check-deps core preview catalogue bench test install uninstall
 .DEFAULT_GOAL := all
 
 all: $(BIN) $(PREVIEW)
@@ -128,6 +128,15 @@ test: $(PREVIEW) $(COLL_TEST) $(TRACK_TEST) $(SCENE_TEST) $(CONFIG_TEST)
 	$(TRACK_TEST)
 	$(SCENE_TEST)
 	$(CONFIG_TEST)
+	tests/install_test.sh
+
+# For the current user, no sudo: ~/.local/bin, a systemd user unit, and the
+# bar widget. See the scripts for exactly what goes where.
+install:
+	scripts/install.sh
+
+uninstall:
+	scripts/uninstall.sh
 
 # One sheet of ten sweaters, as `make preview` does upstream.
 preview: $(PREVIEW)

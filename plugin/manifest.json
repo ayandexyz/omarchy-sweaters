@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.ayandexyz.omarchy-sweaters",
+  "name": "Sweaters",
+  "version": "0.1.0",
+  "author": "Ayan De",
+  "license": "GPL-3.0",
+  "description": "Controls for Omarchy Sweaters: pause the knitted window borders, turn them off for one app, and pick width, pattern and how unfocused windows look.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Sweaters",
+    "description": "Pause knitted window borders, or change their width, pattern and look.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

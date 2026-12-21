@@ -1,0 +1,21 @@
+# Omarchy Sweaters, started with the desktop session.
+#
+# uwsm runs Hyprland as a systemd session, so graphical-session.target is up
+# once Hyprland is, with WAYLAND_DISPLAY and HYPRLAND_INSTANCE_SIGNATURE in the
+# user manager's environment. PartOf stops the daemon when the session ends.
+[Unit]
+Description=Omarchy Sweaters (knitted window borders)
+PartOf=graphical-session.target
+After=graphical-session.target
+# Only under Hyprland: the daemon follows windows through its IPC.
+ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
+
+[Service]
+ExecStart=@BINDIR@/omarchy-sweaters
+# Hyprland reloading or a lost Wayland connection ends the daemon with an
+# error; come back once things settle. A clean stop (SIGTERM) is not retried.
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

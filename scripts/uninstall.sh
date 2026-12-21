@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Remove everything scripts/install.sh put in place.
+#
+#   scripts/uninstall.sh [--purge]
+#
+# Your settings in ~/.config/omarchy-sweaters/ (settings.conf, apps.conf,
+# charts/) are kept unless you pass --purge, so a reinstall picks them up.
+#
+# SW_SYSTEMCTL, SW_OMARCHY, SW_OMARCHY_SHELL and SW_PKILL replace those
+# commands, for tests.
+
+set -euo pipefail
+
+ID="io.github.ayandexyz.omarchy-sweaters"
+UNIT="omarchy-sweaters.service"
+SYSTEMCTL=${SW_SYSTEMCTL:-systemctl}
+OMARCHY=${SW_OMARCHY:-omarchy}
+PKILL=${SW_PKILL:-pkill}
+
+CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
+BINDIR="$HOME/.local/bin"
+UNITDIR="$CONFIG/systemd/user"
+PLUGINS="$CONFIG/omarchy/plugins"
+
+purge=0
+for arg in "$@"; do
+  case "$arg" in
+    --purge) purge=1 ;;
+    -h | --help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "uninstall.sh: unknown option '$arg'" >&2; exit 2 ;;
+  esac
+done
+
+say() { printf '  %s\n' "$*"; }
+gone() { [[ -e $1 || -L $1 ]] || return 1; rm -rf "$1"; say "removed $1"; }
+
+echo "Removing"
+if [[ -f $UNITDIR/$UNIT ]]; then
+  # Stopping takes the sweaters off screen at once.
+  "$SYSTEMCTL" --user disable --now "$UNIT" >/dev/null 2>&1 || true
+  gone "$UNITDIR/$UNIT"
+  "$SYSTEMCTL" --user daemon-reload
+  "$SYSTEMCTL" --user reset-failed "$UNIT" >/dev/null 2>&1 || true
+else
+  # Not autostarted, but maybe running by hand: stop that too. Matched on the
+  # whole command line (the kernel truncates names to 15 characters, one short
+  # of omarchy-sweaters), and only in its daemon form, never `... status`.
+  "$PKILL" -INT -x -f '([^ ]*/)?omarchy-sweaters( (-w|--width) [^ ]+)?' 2>/dev/null \
+    && say "stopped the running daemon" || true
+fi
+
+# What `omarchy plugin remove` does, minus the backup copy it keeps of a
+# plain folder: unload the widget, delete it, let the shell forget it. Only a
+# folder whose manifest is ours is ever deleted.
+target="$PLUGINS/$ID"
+if [[ -d $target && ! -L $target ]] && grep -qs "\"id\": \"$ID\"" "$target/manifest.json"; then
+  if command -v "$OMARCHY" >/dev/null; then
+    "$OMARCHY" plugin disable "$ID" >/dev/null 2>&1 || true
+  fi
+  rm -rf "$target"
+  "${SW_OMARCHY_SHELL:-omarchy-shell}" shell rescanPlugins >/dev/null 2>&1 || true
+  say "removed the bar widget"
+fi
+# Earlier builds of install.sh linked the widget to ~/.local/share instead.
+if [[ -L $target && $(readlink "$target") == */omarchy-sweaters/plugin ]]; then
+  rm -f "$target"
+fi
+gone "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-sweaters" || true
+gone "$BINDIR/omarchy-sweaters" || true
+[[ -n ${XDG_RUNTIME_DIR:-} ]] && { gone "$XDG_RUNTIME_DIR/omarchy-sweaters.lock" || true; }
+
+if (( purge )); then
+  gone "$CONFIG/omarchy-sweaters" || true
+elif [[ -d $CONFIG/omarchy-sweaters ]]; then
+  echo "Kept your settings in $CONFIG/omarchy-sweaters (--purge removes them)."
+fi
+echo "Done."

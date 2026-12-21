@@ -368,12 +368,55 @@ watcher on real inotify, every command and the instance lock.
 
 ### Phase 6 — Packaging and Omarchy integration
 
-- [ ] Install and uninstall scripts that leave nothing behind
-- [ ] Autostart hook for Omarchy
-- [ ] Bar widget or menu for style, pattern, width, stitch size, per-app toggles
-- [ ] Optional: submit as an Omarchy shell plugin if it fits that model
+- [x] Install and uninstall scripts that leave nothing behind
+- [x] Autostart hook for Omarchy
+- [x] Bar widget or menu for style, pattern, width, ~~stitch size~~, per-app
+      toggles (stitch size is not a setting yet)
+- [ ] Optional: submit as an Omarchy shell plugin if it fits that model —
+      not yet; the widget is a valid plugin (`omarchy plugin validate`), but
+      the daemon it controls is a native program a plugin cannot ship
 
 **Gate:** clean install, clean removal, verified on a fresh user config.
+
+**Gate passed.** `tests/install_test.sh` (in `make test`) installs into a
+temporary `$HOME` — a fresh account — with `systemctl`, `omarchy`,
+`omarchy-shell` and `pkill` stubbed, and checks the exact file set, the
+unit's `ExecStart`, every call made, an upgrade over an existing install,
+that uninstall leaves only the settings and `--purge` leaves no file, and
+that a folder under our plugin id that is not ours is never replaced or
+deleted. Then, with permission, on the real session: install (daemon active
+and enabled, widget on the bar), uninstall, and a diff against a snapshot
+taken before — `shell.json` byte-identical, no unit, no plugin, no `.bak`
+folder, no lock; the only difference an empty `charts/` inside the kept
+settings folder — then install again.
+
+#### Design
+
+- **User install, no sudo.** `~/.local/bin/omarchy-sweaters`, which Omarchy
+  puts on `PATH` for both terminals and the session.
+- **Autostart is a systemd user unit** tied to `graphical-session.target`.
+  Omarchy runs Hyprland under uwsm, so that target comes up with Hyprland and
+  the user manager already has `WAYLAND_DISPLAY` and
+  `HYPRLAND_INSTANCE_SIGNATURE`. A unit is one self-contained file — no edit
+  to the user's `autostart.lua` — restarts the daemon if it fails, stops it
+  with the session, and logs to `journalctl --user -u omarchy-sweaters`.
+- **The bar widget is an Omarchy shell plugin** (`plugin/`, id
+  `io.github.ayandexyz.omarchy-sweaters`): left click opens a card with the
+  pause switch, the focused app's switch, and width, pattern and
+  unfocused-window choices; right click pauses or resumes. It reads
+  `settings.conf` with a watched `FileView`, so it follows changes made
+  anywhere and polls nothing, and runs `omarchy-sweaters status` only when the
+  card opens. Every action runs the CLI with a value from a fixed list.
+- **The widget is copied, not linked.** A link was tried first, because
+  `omarchy plugin remove` keeps a `.bak` copy of a plain folder but only
+  unlinks a link; Quickshell then warned that the module resolved outside its
+  config folder. So the folder is copied, and `uninstall.sh` does what
+  `omarchy plugin remove` does minus the backup: disable, delete, rescan.
+- **Found while verifying:** a new plugin cannot be enabled until the shell
+  rescans; and `pkill -x omarchy-sweaters` can never match, because the
+  kernel truncates process names to 15 characters, one short. The uninstaller
+  matches the daemon's whole command line instead, and never a running
+  `omarchy-sweaters status`.
 
 ### Phase 7 — Polish
 
