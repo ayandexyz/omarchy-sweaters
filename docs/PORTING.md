@@ -137,6 +137,14 @@ After the fixes, the mean knit-region difference across all 37 plates is 3.7
 (0–255 per channel), worst 11.4. What remains is antialiasing at stitch edges,
 which is visible only in high-contrast yarns at 8× and moves no pixel.
 
+## Added for the overlay
+
+Not used by the copied renderer, but needed by the overlay and the preview:
+`CGContextClearRect`, `CGContextSetBlendMode` (Normal and Clear only),
+`CGContextEOFillPath`, `CGContextFillEllipseInRect`,
+`CGBitmapContextGetWidth/Height`, and `sw_cg_cairo()` — the one non-CG call,
+which hands the preview CLI its cairo context for text.
+
 ## Things deliberately not preserved
 
 - **Colour management.** `CGColorSpaceCreateWithName(kCGColorSpaceSRGB)` returns

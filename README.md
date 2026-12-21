@@ -6,9 +6,9 @@ A Linux/Wayland port of [Window Sweaters](https://github.com/saragordic/window-s
 for macOS. Same procedural knit renderer, same 37 hand-picked colourways, same
 chart format — running on Omarchy instead of Apple Silicon.
 
-**Status: phase 3 (window tracking) complete.** The renderer runs on Linux and
-matches the macOS catalogue, and the daemon follows Hyprland's windows
-(`--track`); sweaters are not drawn on screen until phase 4. See [PLAN.md](PLAN.md) for the phase-by-phase
+**Status: phase 4 (overlay drawing) complete.** Run `./build/omarchy-sweaters`
+and every window on screen wears a sweater, following it as it moves. There is
+no config file, per-app toggle or autostart yet (phases 5 and 6). See [PLAN.md](PLAN.md) for the phase-by-phase
 port plan, [docs/DESIGN.md](docs/DESIGN.md) for the design record, and
 [docs/PORTING.md](docs/PORTING.md) for how the CoreGraphics surface was ported
 to cairo.
@@ -74,6 +74,8 @@ make clean
 Current binaries:
 
 ```sh
+./build/omarchy-sweaters            # dress every window; Ctrl-C to stop
+./build/omarchy-sweaters -w 10      # a 10 px band instead of 12
 ./build/omarchy-sweaters --probe    # connect, report compositor globals, exit
 ./build/omarchy-sweaters --track    # follow Hyprland's windows, print each change
 ./build/sweater-preview             # run the renderer checks

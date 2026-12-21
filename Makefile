@@ -18,24 +18,19 @@ BIN   := $(BUILD)/omarchy-sweaters
 # the layer-shell glue references xdg_popup_interface, which only exists in
 # generated code — relying on the system copy would make the build depend on
 # whether that package happens to be installed.
-PROTO_DIR  := vendor
-PROTO_XML  := $(PROTO_DIR)/wlr-layer-shell-unstable-v1.xml $(PROTO_DIR)/xdg-shell.xml
-PROTO_SRC  := $(BUILD)/wlr-layer-shell-unstable-v1-protocol.c $(BUILD)/xdg-shell-protocol.c
-PROTO_HDR  := $(BUILD)/wlr-layer-shell-unstable-v1-client-protocol.h \
-              $(BUILD)/xdg-shell-client-protocol.h
+# viewporter and fractional-scale let the overlay draw at the output's real
+# pixel density (1.25 on the dev laptop) instead of a blurry integer scale.
+PROTO_DIR   := vendor
+PROTO_NAMES := wlr-layer-shell-unstable-v1 xdg-shell viewporter fractional-scale-v1
+PROTO_SRC   := $(PROTO_NAMES:%=$(BUILD)/%-protocol.c)
+PROTO_HDR   := $(PROTO_NAMES:%=$(BUILD)/%-client-protocol.h)
 
-# wayland-scanner emits both files per protocol; grouped targets keep make from
-# running it twice when both outputs are needed.
-$(BUILD)/wlr-layer-shell-unstable-v1-protocol.c \
-$(BUILD)/wlr-layer-shell-unstable-v1-client-protocol.h &: $(PROTO_DIR)/wlr-layer-shell-unstable-v1.xml
+# wayland-scanner emits both files per protocol. A pattern rule with two
+# targets is grouped, so make runs it once when both outputs are needed.
+$(BUILD)/%-protocol.c $(BUILD)/%-client-protocol.h: $(PROTO_DIR)/%.xml
 	@mkdir -p $(BUILD)
-	wayland-scanner client-header $< $(BUILD)/wlr-layer-shell-unstable-v1-client-protocol.h
-	wayland-scanner private-code $< $(BUILD)/wlr-layer-shell-unstable-v1-protocol.c
-
-$(BUILD)/xdg-shell-protocol.c $(BUILD)/xdg-shell-client-protocol.h &: $(PROTO_DIR)/xdg-shell.xml
-	@mkdir -p $(BUILD)
-	wayland-scanner client-header $< $(BUILD)/xdg-shell-client-protocol.h
-	wayland-scanner private-code $< $(BUILD)/xdg-shell-protocol.c
+	wayland-scanner client-header $< $(BUILD)/$*-client-protocol.h
+	wayland-scanner private-code $< $(BUILD)/$*-protocol.c
 
 WAYLAND_CFLAGS := $(shell $(PKG_CFG) --cflags wayland-client)
 WAYLAND_LIBS   := $(shell $(PKG_CFG) --libs wayland-client)
@@ -70,7 +65,12 @@ CORE_LIB := $(BUILD)/libsweater-core.a
 TRACK_SRC  := src/hypr/ipc.c src/track/appid.c src/track/tracker.c src/track/live.c
 TRACK_OBJ  := $(TRACK_SRC:src/%.c=$(BUILD)/%.o)
 
-DAEMON_SRC := src/main.c src/wayland.c
+# The overlay: scene.c is pure drawing (tested offline), overlay.c the
+# layer-shell surfaces that show it.
+SCENE_SRC   := src/overlay/scene.c
+OVERLAY_SRC := src/overlay/overlay.c $(SCENE_SRC)
+
+DAEMON_SRC := src/main.c src/wayland.c $(OVERLAY_SRC)
 DAEMON_OBJ := $(DAEMON_SRC:src/%.c=$(BUILD)/%.o) $(TRACK_OBJ)
 
 # Offline preview and verification, ported from the macOS tests/render.c and
@@ -79,6 +79,7 @@ DAEMON_OBJ := $(DAEMON_SRC:src/%.c=$(BUILD)/%.o) $(TRACK_OBJ)
 PREVIEW     := $(BUILD)/sweater-preview
 COLL_TEST   := $(BUILD)/collection-test
 TRACK_TEST  := $(BUILD)/tracker-test
+SCENE_TEST  := $(BUILD)/scene-test
 TEST_CFLAGS := $(ALL_CFLAGS) -Itests
 SAN_FLAGS   := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
 OUTPUTS     := outputs
@@ -105,10 +106,15 @@ $(TRACK_TEST): tests/tracker_test.c tests/fixtures/clients.json tests/fixtures/m
 	$(CC) $(TEST_CFLAGS) $(SAN_FLAGS) -o $@ tests/tracker_test.c $(TRACK_SRC) $(GFX_SRC) $(KNIT_SRC) \
 		$(LDFLAGS) $(JSON_LIBS) $(CAIRO_LIBS) $(PNG_LIBS) -lm -lpthread
 
-test: $(PREVIEW) $(COLL_TEST) $(TRACK_TEST)
+$(SCENE_TEST): tests/scene_test.c $(SCENE_SRC) src/overlay/scene.h $(GFX_SRC) $(KNIT_SRC)
+	$(CC) $(TEST_CFLAGS) $(SAN_FLAGS) -o $@ tests/scene_test.c $(SCENE_SRC) $(GFX_SRC) $(KNIT_SRC) \
+		$(LDFLAGS) $(CAIRO_LIBS) $(PNG_LIBS) -lm -lpthread
+
+test: $(PREVIEW) $(COLL_TEST) $(TRACK_TEST) $(SCENE_TEST)
 	$(COLL_TEST)
 	$(PREVIEW)
 	$(TRACK_TEST)
+	$(SCENE_TEST)
 
 # One sheet of ten sweaters, as `make preview` does upstream.
 preview: $(PREVIEW)

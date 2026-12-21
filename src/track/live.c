@@ -1,6 +1,7 @@
 #include "track/live.h"
 
 #include <errno.h>
+#include <json-c/json.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,11 +43,62 @@ static bool refresh_clients(struct sw_tracker *t) {
   return ok;
 }
 
+// One j/getoption reply: {"option": ..., "int": 30} or "bool" or "str".
+// Returns NULL when the option does not exist (Hyprland answers in plain text,
+// e.g. without the titlebar plugin); the caller owns the result.
+static json_object *get_option(const char *name) {
+  char cmd[128], err[256];
+  snprintf(cmd, sizeof cmd, "j/getoption %s", name);
+  char *reply = hypr_request(cmd, err, sizeof err);
+  if (!reply) return NULL;
+  json_object *root = json_tokener_parse(reply);
+  free(reply);
+  if (root && !json_object_is_type(root, json_type_object)) {
+    json_object_put(root);
+    return NULL;
+  }
+  return root;
+}
+
+static int option_int(const char *name, int fallback) {
+  json_object *root = get_option(name), *v;
+  int r = fallback;
+  if (root && json_object_object_get_ex(root, "int", &v)) r = json_object_get_int(v);
+  else if (root && json_object_object_get_ex(root, "bool", &v)) r = json_object_get_boolean(v);
+  json_object_put(root);
+  return r;
+}
+
+static void option_str(const char *name, char *out, size_t cap) {
+  json_object *root = get_option(name), *v;
+  out[0] = '\0';
+  if (root && json_object_object_get_ex(root, "str", &v))
+    snprintf(out, cap, "%s", json_object_get_string(v));
+  json_object_put(root);
+}
+
+static void refresh_options(struct sw_tracker *t) {
+  struct sw_hypr_options o = {0};
+  int rounding = option_int("decoration:rounding", 0);
+  o.rounding = rounding > 0 ? (float)rounding : 0.f;
+  o.bar_enabled = option_int("plugin:hyprbars:enabled", 0) != 0;
+  o.bar_height = o.bar_enabled ? option_int("plugin:hyprbars:bar_height", 0) : 0;
+  option_str("plugin:hyprbars:workspace_tag", o.bar_tag, sizeof o.bar_tag);
+  sw_tracker_set_options(t, &o);
+}
+
 static void on_event(void *ctx, const char *event, const char *data) {
   sw_tracker_apply_event(ctx, event, data, now_ms());
 }
 
-int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop) {
+static double poll_interval(const struct sw_tracker *t, double now) {
+  return now - t->last_geometry_change < SW_POLL_FAST_FOR_MS ? SW_POLL_FAST_MS : SW_POLL_MS;
+}
+
+int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop,
+                const struct sw_live_hooks *hooks) {
+  struct sw_live_hooks none = { .fd = -1 };
+  if (!hooks) hooks = &none;
   char err[256];
   // Subscribe before the first snapshot, so nothing that happens in between
   // is lost: an event for a window the snapshot already shows is harmless.
@@ -55,6 +107,7 @@ int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop) {
     fprintf(stderr, "omarchy-sweaters: events: %s\n", err);
     return 1;
   }
+  refresh_options(t);
   if (!refresh_monitors(t) || !refresh_clients(t)) {
     close(fd);
     return 1;
@@ -64,17 +117,24 @@ int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop) {
   double next_poll = now_ms() + SW_POLL_MS;
   int status = 0;
   while (!*stop) {
+    if (hooks->before_wait && !hooks->before_wait(hooks->ctx)) { status = 1; break; }
     int timeout = (int)(next_poll - now_ms());
     if (timeout < 0) timeout = 0;
-    struct pollfd pfd = { .fd = fd, .events = POLLIN };
-    int ready = poll(&pfd, 1, timeout);
+    struct pollfd pfd[2] = {
+      { .fd = fd, .events = POLLIN },
+      { .fd = hooks->fd, .events = POLLIN },
+    };
+    int ready = poll(pfd, hooks->fd >= 0 ? 2 : 1, timeout);
     if (ready < 0) {
       if (errno == EINTR) continue;
       fprintf(stderr, "omarchy-sweaters: poll: %s\n", strerror(errno));
       status = 1;
       break;
     }
-    if (ready > 0) {
+    if (hooks->fd >= 0 && (pfd[1].revents & (POLLIN | POLLHUP | POLLERR))) {
+      if (!hooks->readable(hooks->ctx)) { status = 1; break; }
+    }
+    if (pfd[0].revents & (POLLIN | POLLHUP | POLLERR)) {
       char chunk[4096];
       ssize_t n;
       while ((n = read(fd, chunk, sizeof chunk)) > 0)
@@ -86,12 +146,13 @@ int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop) {
       }
     }
 
+    if (t->options_stale) refresh_options(t);
     // Monitors first: which workspaces are visible decides what is shown.
     if (t->monitors_stale && !refresh_monitors(t)) { status = 1; break; }
     double now = now_ms();
     if (t->clients_stale || now >= next_poll) {
       if (!refresh_clients(t)) { status = 1; break; }
-      next_poll = now + SW_POLL_MS;
+      next_poll = now + poll_interval(t, now_ms());
     }
     sw_tracker_tick(t, now_ms());
   }

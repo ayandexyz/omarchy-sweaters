@@ -1,0 +1,162 @@
+// The overlay's stacking rules, checked offline on a canvas exactly like the
+// one overlay.c draws into: logical, y-down, at 1x and at the 1.25x of the
+// development laptop.
+
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "knit/chart.h"
+#include "knit/knit.h"
+#include "overlay/scene.h"
+
+#define W 400
+#define H 300
+
+static float g_scale;
+
+static CGContextRef canvas(void) {
+  int pw = (int)lroundf(W * g_scale), ph = (int)lroundf(H * g_scale);
+  CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGContextRef c = CGBitmapContextCreate(NULL, pw, ph, 8, 0, cs,
+      kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host);
+  CGColorSpaceRelease(cs);
+  assert(c);
+  // overlay.c's transform, verbatim.
+  CGContextScaleCTM(c, (float)pw / W, (float)ph / H);
+  CGContextTranslateCTM(c, 0, H);
+  CGContextScaleCTM(c, 1, -1);
+  return c;
+}
+
+// Alpha at a logical point.
+static unsigned alpha(CGContextRef c, float x, float y) {
+  int px = (int)(x * g_scale), py = (int)(y * g_scale);
+  const uint8_t *row = (const uint8_t *)CGBitmapContextGetData(c)
+                       + (size_t)py * CGBitmapContextGetBytesPerRow(c);
+  return ((const uint32_t *)row)[px] >> 24;
+}
+
+static uint32_t pixel(CGContextRef c, float x, float y) {
+  int px = (int)(x * g_scale), py = (int)(y * g_scale);
+  const uint8_t *row = (const uint8_t *)CGBitmapContextGetData(c)
+                       + (size_t)py * CGBitmapContextGetBytesPerRow(c);
+  return ((const uint32_t *)row)[px];
+}
+
+static const struct sw_scene_style k_style = { .band = 12.f, .radius = 0.f };
+
+static struct sw_scene_window window(float x, float y, float w, float h, bool floating,
+                                     int history, uint32_t color) {
+  return (struct sw_scene_window){ .rect = CGRectMake(x, y, w, h), .color = color,
+                                   .chart = -1, .focused = history == 0,
+                                   .floating = floating, .focus_history = history };
+}
+
+static void test_single(void) {
+  CGContextRef c = canvas();
+  struct sw_scene_window w = window(100, 80, 200, 140, false, 0, 0xff6ea77b);
+  sw_scene_draw(c, &w, 1, k_style);
+  assert(alpha(c, 200, 150) == 0);          // content left alone
+  assert(alpha(c, 102.5f, 150) == 0);       // just inside the tuck
+  assert(alpha(c, 100.5f, 150) == 255);     // the 1 px tuck is wool
+  assert(alpha(c, 94, 150) == 255);         // band, left
+  assert(alpha(c, 200, 74) == 255);         // band, top
+  assert(alpha(c, 200, 225) == 255);        // band, bottom
+  // Upstream rounds the outside of the band (radius + band) even around a
+  // square window: inside that arc is wool, the very corner is not.
+  assert(alpha(c, 93, 73) == 255);
+  assert(alpha(c, 89, 69) == 0);
+  assert(alpha(c, 86, 150) == 0);           // beyond the band
+  CGContextRelease(c);
+}
+
+// Tiled neighbours in a 10 px gap (Omarchy's 2 x gaps_in) with 12 px bands:
+// neither knits over the other's content; the gap is all wool.
+static void test_tiled_neighbours(void) {
+  CGContextRef c = canvas();
+  struct sw_scene_window w[] = {
+    window(20, 40, 170, 200, false, 0, 0xffd0503a),
+    window(200, 40, 170, 200, false, 1, 0xff3a50d0),
+  };
+  sw_scene_draw(c, w, 2, k_style);
+  // Sample a pixel clear of each tuck: at 1.25x a pixel straddles its edge.
+  for (float x = 22.5f; x < 188.f; x += 1.f) assert(alpha(c, x, 140) == 0);
+  for (float x = 202.5f; x < 368.f; x += 1.f) assert(alpha(c, x, 140) == 0);
+  for (float x = 190.f; x < 200.f; x += 1.f) assert(alpha(c, x + .5f, 140) == 255);
+  CGContextRelease(c);
+}
+
+// A floating window over a tiled one: its band lies over the tiled content,
+// and the tiled band never shows inside the floating window.
+static void test_floating_over_tiled(void) {
+  CGContextRef c = canvas();
+  struct sw_scene_window w[] = {
+    window(150, 100, 200, 150, true, 0, 0xff3a50d0),   // floating, given first
+    window(20, 20, 250, 200, false, 1, 0xffd0503a),    // tiled, below it
+  };
+  sw_scene_draw(c, w, 2, k_style);
+  // Floating band over the tiled window's content: blue wool.
+  uint32_t p = pixel(c, 144, 150);
+  assert((p >> 24) == 255 && (p & 0xff) > ((p >> 16) & 0xff));
+  // The tiled band's right edge would run through x 270..282 inside the
+  // floating content; it must be gone there.
+  for (float x = 270.5f; x < 282.f; x += 1.f) assert(alpha(c, x, 180) == 0);
+  // Outside the floating window the tiled band is still there: red wool.
+  p = pixel(c, 275, 60);
+  assert((p >> 24) == 255 && ((p >> 16) & 0xff) > (p & 0xff));
+  CGContextRelease(c);
+}
+
+// Two floating windows: the most recently focused one is on top.
+static void test_floating_order(void) {
+  struct sw_scene_window w[] = {
+    window(60, 60, 200, 150, true, 0, 0xff3a50d0),     // focused, on top
+    window(150, 110, 200, 150, true, 3, 0xffd0503a),   // older, below
+  };
+  for (int pass = 0; pass < 2; pass++) {
+    CGContextRef c = canvas();
+    if (pass) {   // array order must not matter
+      struct sw_scene_window s = w[0]; w[0] = w[1]; w[1] = s;
+    }
+    sw_scene_draw(c, w, 2, k_style);
+    // Top window's band crosses the older window's content: blue wool.
+    uint32_t p = pixel(c, 266, 180);
+    assert((p >> 24) == 255 && (p & 0xff) > ((p >> 16) & 0xff));
+    // The older window's band (x 138..150) inside the top window: cleared.
+    for (float x = 138.5f; x < 150.f; x += 1.f) assert(alpha(c, x, 160) == 0);
+    CGContextRelease(c);
+  }
+}
+
+static void test_rounded_and_empty(void) {
+  CGContextRef c = canvas();
+  sw_scene_draw(c, NULL, 0, k_style);
+  for (float y = 0; y < H; y += 7) for (float x = 0; x < W; x += 7) assert(alpha(c, x, y) == 0);
+  struct sw_scene_style rounded = k_style;
+  rounded.radius = 16.f;
+  struct sw_scene_window w = window(100, 80, 200, 140, false, 0, 0xff6ea77b);
+  sw_scene_draw(c, &w, 1, rounded);
+  assert(alpha(c, 101.5f, 81.5f) == 255);   // outside the rounded content: wool
+  assert(alpha(c, 200, 150) == 0);
+  assert(alpha(c, 89, 69) == 0);            // outer corner is rounded too
+  CGContextRelease(c);
+}
+
+int main(void) {
+  knit_charts_load(NULL);
+  const float scales[] = { 1.f, 1.25f, 2.f };
+  for (int i = 0; i < 3; i++) {
+    g_scale = scales[i];
+    test_single();
+    test_tiled_neighbours();
+    test_floating_over_tiled();
+    test_floating_order();
+    test_rounded_and_empty();
+  }
+  knit_flush_cache();
+  puts("PASS: overlay scene stacking at 1x, 1.25x and 2x: tuck, tiled gaps, "
+       "floating over tiled, floating order, rounding");
+  return 0;
+}

@@ -24,6 +24,17 @@ code references `xdg_popup_interface`, which only exists in generated xdg-shell
 code. Linking against the system copy would fail whenever that package is
 missing.
 
+## viewporter.xml and fractional-scale-v1.xml
+
+Source: the system copies from wayland-protocols 1.50, under
+`stable/viewporter/` and `staging/fractional-scale/`. Copyright © 2013–2016
+Collabora, Ltd. and © 2022 Kenny Levinsen respectively. MIT licence.
+
+Together they let the overlay render at the output's fractional scale (the
+compositor says 1.25, the buffer is drawn at 1.25x, the viewport maps it back
+to logical size) instead of at the next integer scale and letting the
+compositor downsample it.
+
 ## Updating
 
 Replace the XML, then `make clean && make`. Check the protocol version: the

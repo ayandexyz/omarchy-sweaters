@@ -34,7 +34,9 @@
     "fullscreenHandler": "default",
     "allowedOverFullscreen": true,
     "grouped": [],
-    "tags": [],
+    "tags": [
+      "omarchy-titlebar*"
+    ],
     "swallowing": "0x0",
     "focusHistoryID": 0,
     "inhibitingIdle": false,
@@ -79,7 +81,9 @@
     "fullscreenHandler": "default",
     "allowedOverFullscreen": true,
     "grouped": [],
-    "tags": [],
+    "tags": [
+      "omarchy-titlebar*"
+    ],
     "swallowing": "0x0",
     "focusHistoryID": 1,
     "inhibitingIdle": false,
@@ -124,7 +128,11 @@
     "fullscreenHandler": "scrolling",
     "allowedOverFullscreen": true,
     "grouped": [],
-    "tags": [],
+    "tags": [
+      "omarchy-titlebar*",
+      "terminal*",
+      "transparent-window*"
+    ],
     "swallowing": "0x0",
     "focusHistoryID": 2,
     "inhibitingIdle": false,
@@ -169,7 +177,9 @@
     "fullscreenHandler": "default",
     "allowedOverFullscreen": true,
     "grouped": [],
-    "tags": [],
+    "tags": [
+      "omarchy-titlebar*"
+    ],
     "swallowing": "0x0",
     "focusHistoryID": 3,
     "inhibitingIdle": false,

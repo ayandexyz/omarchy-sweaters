@@ -38,14 +38,28 @@ struct sw_monitor {
 // Hyprland fullscreen modes (the client's "fullscreen" field).
 enum { SW_FS_NONE = 0, SW_FS_MAXIMIZED = 1, SW_FS_FULLSCREEN = 2, SW_FS_BOTH = 3 };
 
+// Hyprland options that change where a window's frame is.
+struct sw_hypr_options {
+  float rounding;       // decoration:rounding
+  // hyprbars titlebars sit above the client area that j/clients reports.
+  // Omarchy's build draws them only on floating windows carrying `bar_tag`;
+  // with no tag option (stock hyprbars) every window has one.
+  bool bar_enabled;
+  int bar_height;
+  char bar_tag[64];
+};
+
 struct sw_window {
   uint64_t address;
   char cls[128];        // Wayland class
   char app[64];         // rule lookup name, see appid.h
-  struct sw_rect rect;
+  struct sw_rect rect;  // client area, as j/clients reports it
+  struct sw_rect frame; // what the sweater wraps: rect plus any titlebar
+  bool tagged;          // carries the titlebar tag (see sw_hypr_options)
   int workspace;
   int monitor;
   int fullscreen;
+  int focus_history;    // 0 = most recently focused; orders floating windows
   bool floating, pinned, hidden, mapped;
 
   // Derived by the tracker.
@@ -62,6 +76,7 @@ enum {
   SW_CHANGE_FOCUS    = 1 << 2,   // focused flipped
   SW_CHANGE_APP      = 1 << 3,   // class (so app, so sweater) changed
   SW_CHANGE_MONITOR  = 1 << 4,   // moved to another output
+  SW_CHANGE_STACK    = 1 << 5,   // floating, or place in focus history, changed
 };
 
 struct sw_tracker_listener {
@@ -81,13 +96,19 @@ struct sw_tracker {
   int count, cap;
   struct sw_monitor monitors[SW_MONITORS_MAX];
   int monitor_count;
+  struct sw_hypr_options options;
 
   uint64_t active;        // focused window address, 0 = none
   bool active_known;      // an event or snapshot has told us
 
   // Set by events whose effect only a fresh snapshot can show. The daemon
   // fetches one and clears them; tests read them directly.
-  bool clients_stale, monitors_stale;
+  bool clients_stale, monitors_stale, options_stale;
+
+  // When a snapshot last showed any window move or resize (ms, the clock the
+  // snapshots were stamped with). The live loop polls faster shortly after,
+  // because geometry has no event and a drag should not lag.
+  double last_geometry_change;
 
   struct sw_tracker_listener listener;
 };
@@ -103,6 +124,10 @@ bool sw_tracker_apply_monitors(struct sw_tracker *t, const char *json);
 // absent from it are removed. Returns false, leaving state untouched, if the
 // JSON is not an array of clients.
 bool sw_tracker_apply_clients(struct sw_tracker *t, const char *json, double now);
+
+// Replace the Hyprland options; frames are recomputed and any window whose
+// frame moved is reported as a geometry change.
+void sw_tracker_set_options(struct sw_tracker *t, const struct sw_hypr_options *o);
 
 // Apply one event from the event socket.
 void sw_tracker_apply_event(struct sw_tracker *t, const char *event,

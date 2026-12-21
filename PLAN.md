@@ -260,14 +260,64 @@ windows.
 
 ### Phase 4 — Overlay drawing
 
-- [ ] One `wlr-layer-shell` surface per tracked window
-- [ ] Position and size surfaces from window geometry, including Hyprland gaps
-- [ ] Draw the band from the phase 1 renderer with tile caching
-- [ ] Handle occlusion and stacking; decide how overlapping windows interact
-- [ ] Handle fractional scaling and multiple monitors
+- [x] ~~One `wlr-layer-shell` surface per tracked window~~ — one per
+      **output** instead; see below
+- [x] Position and size surfaces from window geometry, including Hyprland gaps
+- [x] Draw the band from the phase 1 renderer with tile caching
+- [x] Handle occlusion and stacking; decide how overlapping windows interact
+- [x] Handle fractional scaling and multiple monitors (multi-monitor is built
+      and unit-tested, but only one monitor was available to try it on)
 
 **Gate:** sweaters appear on real windows and stay attached while dragging,
 resizing, and switching workspaces.
+
+**Gate passed, with one caveat.** A scripted probe (run with permission,
+on an empty workspace, with throwaway kitty windows driven by `hyprctl
+dispatch`) screenshotted eleven states: a tiled window, floating, mid-drag,
+after the drag, mid-resize (hidden, as on macOS), after the resize (back), a
+floating window over a tiled one, two tiled windows sharing a gap, an empty
+workspace, and switching back. Every state was right after it settled.
+The caveat: dispatcher moves are *animated*, and Hyprland reports the target
+position at once, so mid-move the sweater sits where the window is going,
+ahead of it. A real mouse drag is not animated; it still needs a check by hand.
+
+`build/scene-test` (in `make test`) checks the stacking rules offline at 1x,
+1.25x and 2x. The overlay idles at about 1.2% of one core and 14 MB.
+
+#### Design
+
+- **One layer surface per output, not per window.** Stacking can only be
+  reproduced on a single canvas. `src/overlay/scene.c` draws bottom-up and,
+  after each stacking level, erases that level's window content: a band never
+  covers a window at or above its level, and a floating window's band still
+  lies over the tiled windows below it — what macOS gets from per-window
+  border windows. Tiled windows share a level, so in Omarchy's 10 px gaps
+  neighbours meet in the gap and never knit over each other's content.
+  Floating windows stack by focus history.
+- **Top layer, input ignored, exclusive zone -1:** above windows, below
+  notifications and launchers, hidden by fullscreen windows, never takes a
+  click.
+- **Native resolution at fractional scale** through `wp_fractional_scale_v1`
+  and `wp_viewporter` (vendored); the buffer is drawn at 1.25x on the laptop.
+- **Frame-paced:** an output redraws at most once per frame callback.
+  Polling drops to 16 ms for half a second after any geometry change, so a
+  drag is tracked at display rate and idle costs stay at 20 Hz.
+- **Titlebars.** Omarchy loads its own hyprbars, which draws a 30 px bar on
+  floating windows tagged `omarchy-titlebar`, *above* the area `j/clients`
+  reports. The tracker reads `plugin:hyprbars:{enabled,bar_height,
+  workspace_tag}` (and `decoration:rounding`) at start and on
+  `configreloaded`, and the sweater wraps titlebar and client together.
+  Found by the live probe: the first version knitted between the bar and the
+  content.
+
+Also found live: `wl_output`'s name event arrives during the bind round trip,
+before any later listener exists, so the overlay never learned which monitor
+it was on and drew nothing. `wayland.c` now owns the output listener.
+
+Known rough edges, for phase 7: the sweater jumps to its target during
+Hyprland's own animations (window open, dispatcher moves, workspace slides)
+instead of moving with the window; tiled neighbours share their gap with the
+later-drawn band on top, so the shared edge shows one band, not two.
 
 ### Phase 5 — Config and control
 

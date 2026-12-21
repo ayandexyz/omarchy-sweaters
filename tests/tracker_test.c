@@ -79,6 +79,7 @@ struct client {
   const char *cls;
   int x, y, w, h, ws, mon, fullscreen, history;
   bool floating, pinned, hidden;
+  bool untagged;   // lacks Omarchy's titlebar tag (most windows carry it)
 };
 
 static char *clients_json(const struct client *c, int n) {
@@ -91,11 +92,12 @@ static char *clients_json(const struct client *c, int n) {
         "%s{\"address\":\"0x%llx\",\"mapped\":true,\"hidden\":%s,\"at\":[%d,%d],"
         "\"size\":[%d,%d],\"workspace\":{\"id\":%d,\"name\":\"%d\"},\"floating\":%s,"
         "\"pseudo\":false,\"monitor\":%d,\"class\":\"%s\",\"title\":\"t, with \\\"quotes\\\"\","
-        "\"initialClass\":\"%s\",\"pinned\":%s,\"fullscreen\":%d,\"focusHistoryID\":%d}",
+        "\"initialClass\":\"%s\",\"pinned\":%s,\"fullscreen\":%d,\"focusHistoryID\":%d,"
+        "\"tags\":[%s]}",
         i ? "," : "", (unsigned long long)c[i].addr, c[i].hidden ? "true" : "false",
         c[i].x, c[i].y, c[i].w, c[i].h, c[i].ws, c[i].ws, c[i].floating ? "true" : "false",
         c[i].mon, c[i].cls, c[i].cls, c[i].pinned ? "true" : "false", c[i].fullscreen,
-        c[i].history);
+        c[i].history, c[i].untagged ? "\"terminal*\"" : "\"terminal*\",\"omarchy-titlebar*\"");
   snprintf(s + len, cap - len, "]");
   return s;
 }
@@ -223,8 +225,13 @@ static void test_real_fixtures(void) {
   assert(m && strcmp(m->name, "eDP-1") == 0);
   assert(m->area.w == 1536 && m->area.h == 864);   // 1920x1080 at scale 1.25
   assert(m->active_ws == 1 && m->special_ws == 0); // unset special has no id
+  struct sw_hypr_options omarchy = { .bar_enabled = true, .bar_height = 30,
+                                     .bar_tag = "omarchy-titlebar" };
+  sw_tracker_set_options(&t, &omarchy);
   assert(sw_tracker_apply_clients(&t, clients, 0));
   assert(t.count == 4 && l.added == 4);
+  for (int i = 0; i < t.count; i++)          // all tagged, none floating
+    assert(t.windows[i].tagged && t.windows[i].frame.y == t.windows[i].rect.y);
   const struct sw_window *code = win(&t, 0x5a0000000a10);
   assert(strcmp(code->app, "Code") == 0);
   assert(code->rect.x == 12 && code->rect.y == 36 && code->rect.w == 1512 && code->rect.h == 816);
@@ -245,8 +252,8 @@ static void test_open_close_focus(void) {
   start(&t, &l);
   apply_monitors(&t, k_one, 1);
   struct client c[] = {
-    { A, "code-oss", 10, 40, 700, 800, 1, 0, 0, 0, false, false, false },
-    { B, "firefox", 720, 40, 700, 800, 1, 0, 0, 1, false, false, false },
+    { A, "code-oss", 10, 40, 700, 800, 1, 0, 0, 0, false, false, false, false },
+    { B, "firefox", 720, 40, 700, 800, 1, 0, 0, 1, false, false, false, false },
   };
   apply_clients(&t, c, 2, 0);
   assert(l.added == 2 && win(&t, A)->focused && !win(&t, B)->focused);
@@ -272,7 +279,7 @@ static void test_open_close_focus(void) {
   clear(&l);
   sw_tracker_apply_event(&t, "openwindow", "c3,1,kitty,~", 40);
   assert(t.clients_stale && l.added == 0);
-  struct client c3[] = { c[0], c[1], { C, "kitty", 10, 440, 700, 400, 1, 0, 0, 2, false, false, false } };
+  struct client c3[] = { c[0], c[1], { C, "kitty", 10, 440, 700, 400, 1, 0, 0, 2, false, false, false, false } };
   c3[0].h = 390;   // tiling reflows the window it split
   apply_clients(&t, c3, 3, 50);
   assert(!t.clients_stale && l.added == 1 && t.count == 3);
@@ -296,13 +303,13 @@ static void test_missed_events(void) {
   start(&t, &l);
   apply_monitors(&t, k_one, 1);
   struct client c[] = {
-    { A, "code-oss", 10, 40, 700, 800, 1, 0, 0, 0, false, false, false },
-    { B, "firefox", 720, 40, 700, 800, 1, 0, 0, 1, false, false, false },
+    { A, "code-oss", 10, 40, 700, 800, 1, 0, 0, 0, false, false, false, false },
+    { B, "firefox", 720, 40, 700, 800, 1, 0, 0, 1, false, false, false, false },
   };
   apply_clients(&t, c, 2, 0);
   // Neither the closewindow for A nor the openwindow for C arrived.
   clear(&l);
-  struct client next[] = { c[1], { C, "kitty", 10, 40, 700, 800, 1, 0, 0, 2, false, false, false } };
+  struct client next[] = { c[1], { C, "kitty", 10, 40, 700, 800, 1, 0, 0, 2, false, false, false, false } };
   apply_clients(&t, next, 2, 50);
   assert(l.removed == 1 && l.removed_addr[0] == A && l.added == 1);
   assert(t.count == 2 && sw_tracker_find(&t, A) == NULL && win(&t, C)->shown);
@@ -360,8 +367,8 @@ static void test_workspaces(void) {
   start(&t, &l);
   apply_monitors(&t, k_one, 1);
   struct client c[] = {
-    { A, "code-oss", 10, 40, 700, 800, 1, 0, 0, 0, false, false, false },
-    { B, "firefox", 10, 40, 700, 800, 2, 0, 0, 1, false, false, false },
+    { A, "code-oss", 10, 40, 700, 800, 1, 0, 0, 0, false, false, false, false },
+    { B, "firefox", 10, 40, 700, 800, 2, 0, 0, 1, false, false, false, false },
     { C, "spotify", 900, 40, 400, 300, 3, 0, 0, 2, .floating = true, .pinned = true },
   };
   apply_clients(&t, c, 3, 0);
@@ -388,7 +395,7 @@ static void test_workspaces(void) {
   // A special workspace covers the normal one on its monitor.
   clear(&l);
   c[1].ws = 2;
-  struct client s[] = { c[0], c[1], c[2], { D, "kitty", 200, 100, 900, 600, -98, 0, 0, 3, false, false, false } };
+  struct client s[] = { c[0], c[1], c[2], { D, "kitty", 200, 100, 900, 600, -98, 0, 0, 3, false, false, false, false } };
   apply_clients(&t, s, 4, 30);
   assert(win(&t, B)->shown && !win(&t, D)->shown);
   struct monitor sp = m2; sp.special = -98;
@@ -405,8 +412,8 @@ static void test_fullscreen_and_groups(void) {
   start(&t, &l);
   apply_monitors(&t, k_one, 1);
   struct client c[] = {
-    { A, "code-oss", 10, 40, 700, 800, 1, 0, 0, 0, false, false, false },
-    { B, "firefox", 720, 40, 700, 800, 1, 0, 0, 1, false, false, false },
+    { A, "code-oss", 10, 40, 700, 800, 1, 0, 0, 0, false, false, false, false },
+    { B, "firefox", 720, 40, 700, 800, 1, 0, 0, 1, false, false, false, false },
     { C, "spotify", 300, 300, 400, 300, 1, 0, 0, 2, .floating = true },
   };
   apply_clients(&t, c, 3, 0);
@@ -430,7 +437,7 @@ static void test_fullscreen_and_groups(void) {
   assert(win(&t, A)->shown && !win(&t, B)->shown);
 
   // Fullscreen on another workspace does not reach this one.
-  struct client d[] = { c[0], { D, "kitty", 0, 0, 1536, 864, 2, 0, SW_FS_FULLSCREEN, 3, false, false, false } };
+  struct client d[] = { c[0], { D, "kitty", 0, 0, 1536, 864, 2, 0, SW_FS_FULLSCREEN, 3, false, false, false, false } };
   apply_clients(&t, d, 2, 50);
   assert(win(&t, A)->shown);
   sw_tracker_free(&t);
@@ -449,8 +456,8 @@ static void test_monitors(void) {
   const struct sw_monitor *portrait = sw_tracker_monitor(&t, 1);
   assert(portrait->area.x == 1536 && portrait->area.w == 1080 && portrait->area.h == 1920);
   struct client c[] = {
-    { A, "code-oss", 10, 40, 700, 800, 1, 0, 0, 0, false, false, false },
-    { B, "firefox", 1546, 40, 1000, 1800, 4, 1, 0, 1, false, false, false },
+    { A, "code-oss", 10, 40, 700, 800, 1, 0, 0, 0, false, false, false, false },
+    { B, "firefox", 1546, 40, 1000, 1800, 4, 1, 0, 1, false, false, false, false },
   };
   apply_clients(&t, c, 2, 0);
   assert(win(&t, A)->shown && win(&t, B)->shown);   // both outputs' workspaces
@@ -466,6 +473,61 @@ static void test_monitors(void) {
   assert(!win(&t, B)->shown);
   sw_tracker_free(&t);
   puts("PASS: two outputs, a rotated one, moving between them, and unplugging");
+}
+
+// ---- titlebars ----------------------------------------------------------------------
+
+static void test_titlebars(void) {
+  struct sw_tracker t; struct log l;
+  start(&t, &l);
+  apply_monitors(&t, k_one, 1);
+  struct client c[] = {
+    { A, "kitty", 200, 150, 640, 400, 1, 0, 0, 0, .floating = true },
+    { B, "code-oss", 12, 36, 700, 800, 1, 0, 0, 1, false, false, false, false },
+    { C, "chromium", 300, 300, 500, 300, 1, 0, 0, 2, .floating = true, .untagged = true },
+  };
+  apply_clients(&t, c, 3, 0);
+  // No titlebar plugin known yet: frames are the client areas.
+  assert(memcmp(&win(&t, A)->frame, &win(&t, A)->rect, sizeof(struct sw_rect)) == 0);
+
+  // Omarchy's hyprbars: floating + tagged windows get a 30 px bar on top.
+  clear(&l);
+  struct sw_hypr_options o = { .rounding = 0, .bar_enabled = true, .bar_height = 30,
+                               .bar_tag = "omarchy-titlebar" };
+  sw_tracker_set_options(&t, &o);
+  assert(t.clients_stale);                  // tags must be reread
+  apply_clients(&t, c, 3, 10);
+  const struct sw_window *a = win(&t, A);
+  assert(a->frame.x == 200 && a->frame.y == 120 && a->frame.w == 640 && a->frame.h == 430);
+  assert(changes_for(&l, A) & SW_CHANGE_GEOMETRY);
+  assert(win(&t, B)->frame.y == 36);        // tiled: no bar
+  assert(win(&t, C)->frame.y == 300);       // self-framed browser: no tag, no bar
+  assert(changes_for(&l, B) == 0 && changes_for(&l, C) == 0);
+
+  // Tiling the window takes its bar away; floating it brings it back.
+  clear(&l);
+  c[0].floating = false;
+  apply_clients(&t, c, 3, 20);
+  assert(win(&t, A)->frame.y == 150 && (changes_for(&l, A) & SW_CHANGE_STACK));
+  c[0].floating = true;
+  apply_clients(&t, c, 3, 30);
+  assert(win(&t, A)->frame.y == 120);
+
+  // Stock hyprbars has no tag option: every window has a bar.
+  struct sw_hypr_options stock = { .bar_enabled = true, .bar_height = 24 };
+  sw_tracker_set_options(&t, &stock);
+  assert(win(&t, B)->frame.y == 12 && win(&t, C)->frame.y == 276);
+  // Disabled: no bars at all, and the change is reported at once.
+  clear(&l);
+  struct sw_hypr_options off = { .rounding = 8 };
+  sw_tracker_set_options(&t, &off);
+  assert(win(&t, A)->frame.y == 150 && t.options.rounding == 8);
+  assert(changes_for(&l, A) & SW_CHANGE_GEOMETRY);
+  // A config reload asks for all three again.
+  sw_tracker_apply_event(&t, "configreloaded", "", 40);
+  assert(t.options_stale && t.clients_stale && t.monitors_stale);
+  sw_tracker_free(&t);
+  puts("PASS: hyprbars titlebars: floating tagged windows only, stock bars, toggles, reload");
 }
 
 // ---- event stream splitting ------------------------------------------------------------
@@ -541,8 +603,8 @@ static void write_all(int fd, const char *s, size_t n) {
 static void fake_hyprland(int req, int evl) {
   struct monitor m = k_one[0];
   struct client c[] = {
-    { A, "code-oss", 10, 40, 700, 800, 1, 0, 0, 0, false, false, false },
-    { B, "chrome-chatgpt.com__-Default", 720, 40, 700, 800, 1, 0, 0, 1, false, false, false },
+    { A, "code-oss", 10, 40, 700, 800, 1, 0, 0, 0, false, false, false, false },
+    { B, "chrome-chatgpt.com__-Default", 720, 40, 700, 800, 1, 0, 0, 1, false, false, false, false },
   };
   int nclients = 2;
   int ev = accept(evl, NULL, NULL);
@@ -622,7 +684,7 @@ static void test_live_loop(void) {
   start(&t, &l);
   volatile sig_atomic_t stop = 0;
   // The fake hangs up when its script ends, so the loop returns 1.
-  assert(sw_live_run(&t, &stop) == 1);
+  assert(sw_live_run(&t, &stop, NULL) == 1);
   int status;
   assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status));
 
@@ -651,6 +713,7 @@ int main(void) {
   test_workspaces();
   test_fullscreen_and_groups();
   test_monitors();
+  test_titlebars();
   test_lines();
   test_live_loop();
   puts("Tracker tests passed.");

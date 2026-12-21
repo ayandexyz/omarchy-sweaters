@@ -199,6 +199,12 @@ enum { kCGInterpolationDefault = 0, kCGInterpolationNone = 1, kCGInterpolationLo
 typedef int CGInterpolationQuality;
 void CGContextSetInterpolationQuality(CGContextRef c, CGInterpolationQuality q);
 
+// Only the two modes the overlay uses: Normal (source over) and Clear, which
+// erases whatever the next fill covers.
+enum { kCGBlendModeNormal = 0, kCGBlendModeClear = 16 };
+typedef int CGBlendMode;
+void CGContextSetBlendMode(CGContextRef c, CGBlendMode mode);
+
 // ---- drawing ---------------------------------------------------------------
 
 void CGContextAddPath(CGContextRef c, CGPathRef p);
@@ -207,6 +213,7 @@ void CGContextEOFillPath(CGContextRef c);
 void CGContextFillEllipseInRect(CGContextRef c, struct CGRect rect);
 void CGContextStrokePath(CGContextRef c);
 void CGContextFillRect(CGContextRef c, struct CGRect rect);
+void CGContextClearRect(CGContextRef c, struct CGRect rect);
 void CGContextClipToRect(CGContextRef c, struct CGRect rect);
 void CGContextClip(CGContextRef c);
 void CGContextEOClip(CGContextRef c);

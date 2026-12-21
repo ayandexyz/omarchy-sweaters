@@ -1,0 +1,35 @@
+// The on-screen overlay: one transparent wlr-layer-shell surface per output,
+// above every window, ignoring input, with each output's sweaters drawn into
+// it by scene.c.
+//
+// One surface per output rather than one per window: a single canvas is the
+// only place stacking can be reproduced (see scene.h), and a window spanning
+// two outputs is simply drawn on both.
+//
+// It listens to the tracker and redraws an output when anything on it
+// changed, at most once per frame callback, so a drag polled at 60 Hz never
+// queues more frames than the compositor shows.
+
+#pragma once
+
+#include <stdbool.h>
+
+#include "overlay/scene.h"
+#include "track/live.h"
+#include "track/tracker.h"
+#include "wayland.h"
+
+struct sw_overlay;
+
+// Creates surfaces on every output `w` knows and follows hotplug. `style` is
+// copied; band and radius are in logical pixels.
+struct sw_overlay *sw_overlay_create(struct sw_wayland *w, const struct sw_tracker *t,
+                                     struct sw_scene_style style);
+void sw_overlay_destroy(struct sw_overlay *o);
+
+// The tracker listener that keeps the overlay current. Pass it to
+// sw_tracker_init; it carries `o` as its context.
+struct sw_tracker_listener sw_overlay_listener(struct sw_overlay *o);
+
+// Hooks for sw_live_run: the Wayland fd, and drawing before each wait.
+struct sw_live_hooks sw_overlay_hooks(struct sw_overlay *o);

@@ -102,6 +102,22 @@ static bool covered_by_fullscreen(const struct sw_tracker *t, const struct sw_wi
   return false;
 }
 
+static bool has_titlebar(const struct sw_tracker *t, const struct sw_window *w) {
+  const struct sw_hypr_options *o = &t->options;
+  if (!o->bar_enabled || o->bar_height <= 0) return false;
+  if (!o->bar_tag[0]) return true;           // stock hyprbars: every window
+  return w->floating && w->tagged;          // Omarchy: floating and tagged
+}
+
+static struct sw_rect frame_of(const struct sw_tracker *t, const struct sw_window *w) {
+  struct sw_rect f = w->rect;
+  if (has_titlebar(t, w)) {
+    f.y -= t->options.bar_height;
+    f.h += t->options.bar_height;
+  }
+  return f;
+}
+
 static bool compute_shown(const struct sw_tracker *t, const struct sw_window *w) {
   if (!w->mapped || w->hidden || w->resizing) return false;
   if (w->rect.w <= 0 || w->rect.h <= 0) return false;
@@ -185,7 +201,21 @@ bool sw_tracker_apply_monitors(struct sw_tracker *t, const char *json) {
 
 // ---- clients ------------------------------------------------------------------------
 
-static void read_client(json_object *o, struct sw_window *w) {
+// Tags arrive as "omarchy-titlebar*": a trailing star marks a dynamic tag.
+static bool has_tag(json_object *o, const char *tag) {
+  json_object *tags;
+  if (!tag[0] || !json_object_object_get_ex(o, "tags", &tags)
+      || !json_object_is_type(tags, json_type_array)) return false;
+  size_t want = strlen(tag);
+  for (size_t i = 0; i < json_object_array_length(tags); i++) {
+    const char *s = json_object_get_string(json_object_array_get_idx(tags, i));
+    if (s && strncmp(s, tag, want) == 0 && (s[want] == '\0' || strcmp(s + want, "*") == 0))
+      return true;
+  }
+  return false;
+}
+
+static void read_client(const struct sw_tracker *t, json_object *o, struct sw_window *w) {
   w->address = parse_address(get_string(o, "address"));
   copy_str(w->cls, sizeof w->cls, get_string(o, "class"));
   // Some windows set their class late; the initial one is better than none.
@@ -196,10 +226,13 @@ static void read_client(json_object *o, struct sw_window *w) {
   w->workspace = get_workspace_id(o, "workspace");
   w->monitor = get_int(o, "monitor", -1);
   w->fullscreen = get_int(o, "fullscreen", 0);
+  w->focus_history = get_int(o, "focusHistoryID", 0);
   w->floating = get_bool(o, "floating", false);
   w->pinned = get_bool(o, "pinned", false);
   w->hidden = get_bool(o, "hidden", false);
   w->mapped = get_bool(o, "mapped", true);
+  w->tagged = has_tag(o, t->options.bar_tag);
+  w->frame = frame_of(t, w);
 }
 
 bool sw_tracker_apply_clients(struct sw_tracker *t, const char *json, double now) {
@@ -219,7 +252,7 @@ bool sw_tracker_apply_clients(struct sw_tracker *t, const char *json, double now
   for (size_t i = 0; i < len; i++) {
     json_object *o = json_object_array_get_idx(root, i);
     if (!json_object_is_type(o, json_type_object)) continue;
-    read_client(o, &seen[n]);
+    read_client(t, o, &seen[n]);
     if (!seen[n].address) continue;
     if (get_int(o, "focusHistoryID", -1) == 0) first_focus = seen[n].address;
     n++;
@@ -272,9 +305,13 @@ bool sw_tracker_apply_clients(struct sw_tracker *t, const char *json, double now
     }
     unsigned what = 0;
     bool resized = in->rect.w != w->rect.w || in->rect.h != w->rect.h;
-    if (resized || in->rect.x != w->rect.x || in->rect.y != w->rect.y) what |= SW_CHANGE_GEOMETRY;
+    if (resized || in->rect.x != w->rect.x || in->rect.y != w->rect.y
+        || memcmp(&in->frame, &w->frame, sizeof in->frame) != 0) what |= SW_CHANGE_GEOMETRY;
     if (strcmp(in->cls, w->cls) != 0) what |= SW_CHANGE_APP;
     if (in->monitor != w->monitor) what |= SW_CHANGE_MONITOR;
+    if (in->floating != w->floating || in->focus_history != w->focus_history)
+      what |= SW_CHANGE_STACK;
+    if (what & SW_CHANGE_GEOMETRY) t->last_geometry_change = now;
     bool resizing = w->resizing, focused = w->focused, shown = w->shown;
     double resize_at = w->resize_at;
     *w = *in;
@@ -289,6 +326,25 @@ bool sw_tracker_apply_clients(struct sw_tracker *t, const char *json, double now
   refresh(t, extra);
   free(extra);
   return true;
+}
+
+// ---- options ----------------------------------------------------------------------------
+
+void sw_tracker_set_options(struct sw_tracker *t, const struct sw_hypr_options *o) {
+  t->options = *o;
+  t->options_stale = false;
+  unsigned *extra = calloc((size_t)t->count + 1, sizeof *extra);
+  for (int i = 0; i < t->count; i++) {
+    struct sw_window *w = &t->windows[i];
+    // `tagged` was read against the old tag name; the next snapshot rereads
+    // it, and a new tag name is rare enough to wait for that.
+    struct sw_rect f = frame_of(t, w);
+    if (memcmp(&f, &w->frame, sizeof f) != 0 && extra) extra[i] = SW_CHANGE_GEOMETRY;
+    w->frame = f;
+  }
+  t->clients_stale = true;
+  refresh(t, extra);
+  free(extra);
 }
 
 // ---- events ---------------------------------------------------------------------------
@@ -360,7 +416,7 @@ void sw_tracker_apply_event(struct sw_tracker *t, const char *event,
       return;
     }
   if (strcmp(event, "configreloaded") == 0) {
-    t->clients_stale = t->monitors_stale = true;
+    t->clients_stale = t->monitors_stale = t->options_stale = true;
   }
 }
 

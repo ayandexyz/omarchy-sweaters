@@ -636,6 +636,21 @@ void CGContextAddPath(CGContextRef c, CGPathRef p) {
 
 void CGContextFillPath(CGContextRef c) { cairo_fill(c->cr); }
 
+void CGContextClearRect(CGContextRef c, struct CGRect rect) {
+  cairo_save(c->cr);
+  cairo_set_operator(c->cr, CAIRO_OPERATOR_CLEAR);
+  cairo_rectangle(c->cr, rect.origin.x, rect.origin.y,
+                  rect.size.width, rect.size.height);
+  cairo_fill(c->cr);
+  cairo_restore(c->cr);
+}
+
+void CGContextSetBlendMode(CGContextRef c, CGBlendMode mode) {
+  // Grey contexts keep SOURCE as their Normal; see CGBitmapContextCreate.
+  cairo_operator_t normal = c->gray ? CAIRO_OPERATOR_SOURCE : CAIRO_OPERATOR_OVER;
+  cairo_set_operator(c->cr, mode == kCGBlendModeClear ? CAIRO_OPERATOR_CLEAR : normal);
+}
+
 void CGContextEOFillPath(CGContextRef c) {
   cairo_set_fill_rule(c->cr, CAIRO_FILL_RULE_EVEN_ODD);
   cairo_fill(c->cr);
