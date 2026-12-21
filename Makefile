@@ -1,7 +1,8 @@
 # Omarchy Sweaters — build
 #
-# Phase 0: scaffold. Only the hello-world daemon is built; the renderer,
-# window tracking and overlay drawing arrive in later phases.
+# Builds the renderer core (build/libsweater-core.a) and the daemon. The daemon
+# only probes Wayland so far; window tracking and overlay drawing arrive in
+# later phases.
 #
 # Requirements: clang or gcc, make, pkg-config, wayland-scanner, and dev
 # packages for wayland-client, cairo and libpng.

@@ -115,9 +115,12 @@ symmetric stitch is invisible and for a chart motif is not.
   cairo's default. It is a no-op.
 - **Interpolation quality.** Stored on the context and applied when an image
   becomes a pattern source, mapping `kCGInterpolation*` onto `cairo_filter_t`.
-  `kCGInterpolationHigh` → `CAIRO_FILTER_BEST`. This is the one setting most
-  likely to differ visibly from CoreGraphics, since the two libraries choose
-  different sampling kernels; the phase 2 preview gate is where that shows up.
+  `kCGInterpolationHigh` → `CAIRO_FILTER_GOOD`, not `CAIRO_FILTER_BEST`:
+  tiles are only drawn at 1:1 scale in quarter-turn rotations, where BEST adds
+  nothing visible but made every cached redraw ~65 ms instead of ~2.4 ms (2x,
+  780×480 window). This is still the setting most likely to differ visibly
+  from CoreGraphics, since the two libraries choose different sampling
+  kernels; the phase 2 preview gate is where that shows up.
 - **Antialiasing.** `CGContextSetShouldAntialias` maps to
   `CAIRO_ANTIALIAS_DEFAULT` / `CAIRO_ANTIALIAS_NONE`. `knit_draw_faded` turns
   antialiasing off while clipping the mitre trapezoid so the seams between

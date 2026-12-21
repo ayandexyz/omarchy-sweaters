@@ -113,8 +113,15 @@ Make the visual core build on Linux with no macOS headers.
 
 **Gate passed.** `make EXTRA_CFLAGS=-Werror` builds clean from scratch, and the
 renderer links on Linux with no macOS frameworks in the dependency graph:
-`nm -u build/libsweater-core.a` shows only cairo, libpng, pthreads and libc, and
-`ldd build/omarchy-sweaters` pulls in no Apple libraries.
+once symbols defined inside the archive itself (the `CG*` shim, `g_chart*`) are
+excluded, `nm -u build/libsweater-core.a` shows only cairo, libpng, pthreads
+and libc/libm. The daemon does not call the renderer yet, so the linker pulls
+no core objects into it; a standalone smoke program linking the archive
+rendered a knitted band cleanly under ASan/UBSan.
+
+Follow-up fix: `kCGInterpolationHigh` was mapped to `CAIRO_FILTER_BEST`, which
+made every cached redraw ~65 ms at 2x; it now maps to `CAIRO_FILTER_GOOD`
+(~2.4 ms). See `docs/PORTING.md`.
 
 #### How the port was done
 

@@ -614,12 +614,15 @@ void CGContextSetInterpolationQuality(CGContextRef c, CGInterpolationQuality q) 
   c->quality = q;
 }
 
+// High maps to GOOD, not BEST. The renderer only draws its tiles at 1:1 scale
+// in quarter-turn rotations, where BEST looks no different but costs ~30x:
+// a cached 2x redraw measured ~65 ms with BEST and ~2.4 ms with GOOD.
 static cairo_filter_t filter_for(CGInterpolationQuality q) {
   switch (q) {
     case kCGInterpolationNone:   return CAIRO_FILTER_NEAREST;
     case kCGInterpolationLow:    return CAIRO_FILTER_BILINEAR;
     case kCGInterpolationMedium: return CAIRO_FILTER_GOOD;
-    case kCGInterpolationHigh:   return CAIRO_FILTER_BEST;
+    case kCGInterpolationHigh:   return CAIRO_FILTER_GOOD;
     default:                     return CAIRO_FILTER_GOOD;
   }
 }
