@@ -1,0 +1,186 @@
+# Port plan
+
+Source: [Window Sweaters](https://github.com/saragordic/window-sweaters) for
+macOS, at commit `1afd03ff`.
+
+Goal: knitted window borders on Hyprland/Omarchy, visually matching the macOS
+original, with no macOS-only dependencies remaining.
+
+## How to work through this
+
+One phase at a time. Each phase has a **gate**: a check that must pass before
+the next phase starts. Phases 0–2 are identical whichever window backend is
+eventually chosen, so they can start immediately. The backend decision is only
+needed at phase 3.
+
+## Environment (verified on the dev machine, 2026-12-21)
+
+| Item | Status |
+| --- | --- |
+| OS | Linux 7.3.6-17-omarchy (Arch), Wayland session |
+| Compositor | Hyprland 0.57.2 |
+| Compilers | `clang`, `gcc` present |
+| Build tools | `make`, `ninja`, `pkg-config` present; **`meson` missing** |
+| cairo | 1.18.6 |
+| wayland-client | 1.26.0 |
+| libpng | 1.6.59 |
+| `wlr-layer-shell` XML | **not installed** — must be vendored |
+| Hyprland plugin headers | present at `/usr/include/hyprland/src/plugins/PluginAPI.hpp` |
+
+## Open decision: window backend
+
+Needed at phase 3. Phases 0–2 do not depend on it.
+
+### Option A — standalone Wayland client (recommended)
+
+A daemon that asks Hyprland for window state over IPC and draws one
+`wlr-layer-shell` overlay surface per window.
+
+- Survives Hyprland updates; no rebuild when the compositor moves.
+- Easy to package for the AUR and to autostart from Omarchy.
+- Mirrors the macOS architecture (separate border windows), so the port is
+  conceptually direct.
+- Costs: overlay z-order and occlusion handling when windows overlap; borders
+  can lag a frame while dragging.
+
+### Option B — Hyprland plugin
+
+A C++ plugin hooking window rendering inside the compositor.
+
+- Perfect z-order, exact corner radius, no drag lag.
+- Costs: links against Hyprland's plugin API; needs a rebuild after Hyprland
+  updates, and Omarchy updates the compositor often. A plugin that dies on
+  every update is a real maintenance burden.
+
+### Recommendation
+
+Option A. The renderer core will be platform-neutral after phase 1, so a
+plugin backend can be added later if overlay fidelity proves insufficient.
+
+**Unverified:** the current Hyprland plugin API surface — the plan was written
+against the installed headers only, because web searches returned nothing.
+Phase 4 will also reveal whether layer-shell behaves acceptably under Hyprland's
+gaps and rounded corners.
+
+## Phases
+
+### Phase 0 — Scaffold
+
+Repo layout, `Makefile`, vendored protocol XML, licence and attribution.
+
+- [ ] `src/`, `tests/`, `vendor/`, `docs/` layout
+- [ ] `Makefile` with `make`, `make preview`, `make test`, `make clean`
+- [ ] Vendor `wlr-layer-shell-unstable-v1.xml` (MIT, from wlroots) into `vendor/`
+- [ ] `wayland-scanner` codegen rule for the vendored protocol
+- [ ] LICENSE (GPL-3.0) and NOTICE.md attribution — **done**
+- [ ] `.gitignore`
+
+**Gate:** `make` builds a hello-world binary on Linux.
+
+### Phase 1 — Portable renderer core
+
+Make the visual core build on Linux with no macOS headers.
+
+- [ ] Copy `knit.c`, `chart.c`, `apps.c` and their headers from the macOS repo
+- [ ] Replace the CoreGraphics surface in `knit.c` (158 `CG*` calls) with cairo:
+      paths, EO clipping, transforms, bitmap tile cache
+- [ ] **Keep the tile-cache design.** The macOS renderer tiles a seamless stitch
+      tile into the band because stroking stitches directly costs ~1.5 s for a
+      full-screen window. A cairo port that strokes directly will be too slow.
+- [ ] Replace ImageIO PNG loading in `chart.c` with libpng
+- [ ] Isolate the platform surface behind a small internal header so a future
+      plugin backend can share the renderer
+- [ ] Keep `apps.c` unchanged where possible — it is already pure C
+- [ ] Preserve the config model: `apps.conf` rules, charts directory, chart PNG
+      format (transparent = window yarn, opaque = contrast yarn)
+
+**Gate:** renderer compiles and links on Linux with no CoreGraphics, AppKit or
+SkyLight anywhere in the dependency graph.
+
+### Phase 2 — Offline preview harness
+
+A CLI that renders sweater frames to PNG with no compositor running.
+
+- [ ] `sweater-preview` renders a full window frame and enlarged corner close-ups
+- [ ] Support every built-in colourway and chart
+- [ ] Support `--bench`, matching `make bench` in the macOS repo
+- [ ] Render 1x and 2x, matching the macOS renderer checks
+
+**Gate:** output visually matches `docs/collection/*.png` from the macOS repo
+for the same colourways. This is the real proof of the port. If it does not
+match, iterate here — it is cheap, and no compositor work has been wasted.
+
+### Phase 3 — Window tracking
+
+Hyprland IPC: which windows exist, where they are, which is focused, and what
+their `class` is.
+
+- [ ] IPC client for `$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE`
+- [ ] Event subscription: `openwindow`, `closewindow`, `activewindow`,
+      `movewindow`, `resizewindow`, `workspace`, `monitoradded`/`monitorremoved`
+- [ ] Window list reconciliation, mirroring `reconcile.c`'s job
+- [ ] Map Wayland `class` to `apps.conf` rules (macOS matched process-name
+      prefixes; the longest match still wins)
+- [ ] Hide while live-resizing, as the macOS app does
+
+**Gate:** scripted IPC fixtures drive the tracker; state follows window
+open/close/move/focus correctly with no compositor connection needed.
+
+### Phase 4 — Overlay drawing
+
+- [ ] One `wlr-layer-shell` surface per tracked window
+- [ ] Position and size surfaces from window geometry, including Hyprland gaps
+- [ ] Draw the band from the phase 1 renderer with tile caching
+- [ ] Handle occlusion and stacking; decide how overlapping windows interact
+- [ ] Handle fractional scaling and multiple monitors
+
+**Gate:** sweaters appear on real windows and stay attached while dragging,
+resizing, and switching workspaces.
+
+### Phase 5 — Config and control
+
+- [ ] `apps.conf` under the XDG config dir, seeded with defaults on first run
+- [ ] Charts directory for user PNG charts
+- [ ] Per-app on/off, keyed by Wayland `class`
+- [ ] Pause / resume
+- [ ] CLI control surface first; a control socket if the bar widget needs one
+
+**Gate:** config reloads without a restart; per-app toggles take effect
+immediately.
+
+### Phase 6 — Packaging and Omarchy integration
+
+- [ ] Install and uninstall scripts that leave nothing behind
+- [ ] Autostart hook for Omarchy
+- [ ] Bar widget or menu for style, pattern, width, stitch size, per-app toggles
+- [ ] Optional: submit as an Omarchy shell plugin if it fits that model
+
+**Gate:** clean install, clean removal, verified on a fresh user config.
+
+### Phase 7 — Polish
+
+- [ ] Dimmed and greyed look for unfocused windows
+- [ ] Icon colour sampling for apps without a curated colourway, from `.desktop`
+      entries and the icon theme
+- [ ] Multi-monitor and monitor-transfer behaviour
+- [ ] README with install, usage, config and uninstall instructions
+- [ ] Manual test matrix: move, resize from every edge, close, workspace switch,
+      monitor transfer
+
+**Gate:** the manual matrix passes and the README matches behaviour.
+
+## Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Cairo port diverges visually from CoreGraphics | Phase 2 preview gate; diff against the macOS catalogue before any compositor work |
+| Tile cache does not carry over, renderer too slow | Phase 1 keeps the tiling design; `make bench` compares against the macOS numbers |
+| Layer-shell z-order fights and drag lag | Backend decision at phase 3; plugin fallback available once the core is neutral |
+| Hyprland plugin API churn | Avoided entirely by choosing the standalone client |
+| Layer-shell behaviour under gaps/rounding unknown | Discovered in phase 4; may force the backend decision to be revisited |
+| GPL-3.0 obligations on distribution | LICENSE and NOTICE.md kept from the start; source published with any binary |
+
+## Licence
+
+GPL-3.0, inherited from Window Sweaters and JankyBorders. Any port must stay
+GPL-3.0 and keep the attribution in `NOTICE.md`.
