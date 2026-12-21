@@ -67,15 +67,31 @@ gaps and rounded corners.
 ### Phase 0 — Scaffold
 
 Repo layout, `Makefile`, vendored protocol XML, licence and attribution.
+**Done.**
 
-- [ ] `src/`, `tests/`, `vendor/`, `docs/` layout
-- [ ] `Makefile` with `make`, `make preview`, `make test`, `make clean`
-- [ ] Vendor `wlr-layer-shell-unstable-v1.xml` (MIT, from wlroots) into `vendor/`
-- [ ] `wayland-scanner` codegen rule for the vendored protocol
-- [ ] LICENSE (GPL-3.0) and NOTICE.md attribution — **done**
-- [ ] `.gitignore`
+- [x] `src/`, `tests/`, `vendor/`, `docs/` layout
+- [x] `Makefile` with `make`, `make clean`, `make check-deps` (`preview`,
+      `test` and `bench` arrive with phases 1–2)
+- [x] Vendor `wlr-layer-shell-unstable-v1.xml` (MIT, from wlroots) into `vendor/`
+- [x] Vendor `xdg-shell.xml` — the generated layer-shell code references
+      `xdg_popup_interface`, which only exists in generated xdg-shell code
+- [x] `wayland-scanner` codegen rules for both vendored protocols
+- [x] LICENSE (GPL-3.0) and NOTICE.md attribution
+- [x] `.gitignore`
+- [x] Hello-world daemon: connects, enumerates the registry, binds
+      `wl_compositor`, `wl_shm` and `zwlr_layer_shell_v1`
 
-**Gate:** `make` builds a hello-world binary on Linux.
+**Gate passed.** `make EXTRA_CFLAGS=-Werror` builds clean from scratch on
+Linux, and `--probe` against live Hyprland 0.57.2 binds layer-shell v5 and
+exits 0.
+
+Two fixes found while verifying the gate:
+
+- The probe read `w.layer_shell` after `sw_wayland_disconnect()`, which zeroes
+  the struct, so it always exited 1. The result is now read first.
+- Passing `CFLAGS` on the make command line overrode the `+=` additions and
+  dropped `-Isrc -Ibuild`. Required flags now live in `ALL_CFLAGS`; use
+  `EXTRA_CFLAGS` for additions.
 
 ### Phase 1 — Portable renderer core
 

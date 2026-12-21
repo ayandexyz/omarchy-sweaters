@@ -6,8 +6,10 @@ A Linux/Wayland port of [Window Sweaters](https://github.com/saragordic/window-s
 for macOS. Same procedural knit renderer, same 37 hand-picked colourways, same
 chart format — running on Omarchy instead of Apple Silicon.
 
-**Status: planning.** Nothing is built yet. See [PLAN.md](PLAN.md) for the
-phase-by-phase port plan and [docs/DESIGN.md](docs/DESIGN.md) for the design record.
+**Status: phase 0 (scaffold) complete.** The daemon connects to Wayland and
+binds layer-shell; there is no renderer yet. See [PLAN.md](PLAN.md) for the
+phase-by-phase port plan and [docs/DESIGN.md](docs/DESIGN.md) for the design
+record.
 
 ## Why a port is needed
 
@@ -45,15 +47,25 @@ rules and the chart format.
 
 ## Build
 
-Requirements: `clang` or `gcc`, `make`, `pkg-config`, and development packages
-for cairo, libpng and wayland-client. The `wlr-layer-shell` protocol XML is
-vendored, so `wayland-scanner` output does not depend on system protocols.
+Requirements: `clang` or `gcc`, `make`, `pkg-config`, `wayland-scanner`, and
+development packages for cairo, libpng and wayland-client. The `wlr-layer-shell`
+and `xdg-shell` protocol XML are vendored, so the build does not depend on the
+system protocol packages.
 
 ```sh
-make            # build everything into build/
-make preview    # render preview PNGs without needing a compositor
-make test       # run the test suite
+make check-deps          # confirm the toolchain and libraries are present
+make                    # build build/omarchy-sweaters
+make EXTRA_CFLAGS=-Werror   # strict build
+make clean
 ```
+
+Current binary:
+
+```sh
+./build/omarchy-sweaters --probe    # connect, report compositor globals, exit
+```
+
+`make preview`, `make test` and `make bench` arrive with phases 1–2.
 
 ## Licence
 
