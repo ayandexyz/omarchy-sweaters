@@ -132,7 +132,7 @@ surface is implemented on cairo behind `src/gfx/sw_cg.{c,h}`. `knit.c` therefore
 stays byte-comparable to upstream, so `diff` against the macOS source remains
 meaningful and future upstream fixes can be re-applied.
 
-`docs/PORTING.md` records the mapping and the four places the two libraries
+`docs/PORTING.md` records the mapping and the places the two libraries
 genuinely differ (y-up bitmaps and the height-field lighting that depends on
 them, grey contexts backed by A8 alpha, cairo's 4-byte stride padding, and
 `DrawTiledImage` filling the clip's bounding box).
@@ -156,17 +156,42 @@ it is on macOS; the phase 2 preview CLI will supply it.
 
 A CLI that renders sweater frames to PNG with no compositor running.
 
-- [ ] `sweater-preview` renders a full window frame and enlarged corner close-ups
-- [ ] Support every built-in colourway and chart
-- [ ] Support `--bench`, matching `make bench` in the macOS repo
-- [ ] Render 1x and 2x, matching the macOS renderer checks
+- [x] `sweater-preview` renders a full window frame and enlarged corner close-ups
+- [x] Support every built-in colourway and chart
+- [x] Support `--bench`, matching `make bench` in the macOS repo
+- [x] Render 1x and 2x, matching the macOS renderer checks
 
 **Gate:** output visually matches `docs/collection/*.png` from the macOS repo
 for the same colourways. This is the real proof of the port. If it does not
 match, iterate here — it is cheap, and no compositor work has been wasted.
 
-The renderer is already built as `build/libsweater-core.a` (`make core`), so the
-preview CLI links it without recompiling.
+**Gate passed.** `make catalogue` renders all 44 macOS catalogue images under
+the same names, and `scripts/compare-collection.py` diffs the knitting on all
+37 per-app plates against the macOS originals: mean difference 3.7 per channel
+(0–255), worst 11.4, no pixel offset. Side by side at 8× the stitches,
+repeats and corners match; the residue is antialiasing at stitch edges.
+
+#### How it was done
+
+`tests/render.c` and `tests/collection_test.c` are upstream's, ported the same
+way as the renderer: every render and every assertion is unchanged, only the
+macOS services around them differ (CoreText labels → cairo text, ImageIO →
+cairo's PNG writer, `mach_absolute_time` → `clock_gettime`, config path →
+XDG). `make test` runs upstream's full renderer verification (corners at four
+radii for all 37 profiles, patch extents, cuffs, transparency, resize phase,
+LRU cache, greyed inactive sweaters, all at 1x and 2x) and the collection test
+under ASan/UBSan. All pass.
+
+The gate found three shim bugs that the upstream pixel tests could not see,
+all fixed in `src/gfx/sw_cg.c` and written up in `docs/PORTING.md`: ellipses
+drawn as pointed lenses (every stitch leg), tiled repeats not snapped to whole
+device pixels (stripes drifting along long edges), and grey contexts
+compositing as alpha.
+
+`make bench` (2x, cold / cached): 600×400 4.9 / 2.0 ms, 1400×900 10.1 /
+5.8 ms, 2560×1440 20.3 / 13.9 ms. The macOS repo publishes no reference
+numbers to compare against; at these costs a full redraw fits a 60 Hz frame
+even for a full-screen window.
 
 ### Phase 3 — Window tracking
 

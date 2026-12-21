@@ -38,7 +38,7 @@ Paths are first-class objects rather than being pushed straight into cairo.
 `knit_draw_faded` adds the same cuff ring to the context from four different
 CTMs. A cairo path is consumed by the first stroke, so replaying is required.
 
-## The four places the libraries genuinely differ
+## The places the libraries genuinely differ
 
 ### 1. y-up bitmaps
 
@@ -67,6 +67,14 @@ The grey setters therefore translate the grey level into alpha
 grey value the renderer expects. This is what makes `knit_ridge`'s five-layer
 stroke — 0.22, 0.48, 0.70, 0.88, 1.00 — produce a ridge profile rather than
 five identical strokes.
+
+Alpha also *composites* differently from grey. Under cairo's default OVER,
+0.22 painted over 1.0 stays 1.0, so a later strand could never darken an
+earlier one; CoreGraphics paints opaque grey on top and stores 0.22. Grey
+contexts therefore use `CAIRO_OPERATOR_SOURCE`, which gives
+`g * coverage + dst * (1 - coverage)` — exact for opaque grey, the only kind
+the renderer draws. (Only the plain rib/garter tiles take this path; chart and
+stockinette tiles are drawn in colour by `knit_make_stitched`.)
 
 ### 3. Stride alignment
 
@@ -103,6 +111,31 @@ v = (oy + th - y) / sy
 
 Without the flip the tile is drawn mirrored within its repeat, which for a
 symmetric stitch is invisible and for a chart motif is not.
+
+CoreGraphics also snaps the repeat to whole **device pixels**. `knit.c` fits a
+whole number of repeats between solid corners by stretching the tile to
+`available / repeats`, which is fractional; on macOS the Grok stripes repeat
+every 53 px exactly, while an unsnapped cairo pattern alternated 53 and 54 and
+drifted visibly along a long edge. The shim measures the tile in device space
+and rounds its size before building the pattern.
+
+## Bugs the phase 2 gate caught
+
+Each was found by diffing `make catalogue` against the macOS
+`docs/collection/*.png` with `scripts/compare-collection.py`; none showed up in
+the upstream pixel tests, which check coverage and colour rather than shape.
+
+- **Ellipses were pointed lenses.** `rp_ellipse` built each quarter arc with
+  its second Bézier control point equal to the end point, so every
+  `CGPathAddEllipseInRect` came out pinched. Every stitch leg is an ellipse:
+  the legs were too thin and too much dark ground showed between rows.
+- **Tiled repeats were fractional** (above). Worst knit-region error 51 → 11.
+- **Grey compositing** (above). Correct now, though the catalogue does not
+  exercise it.
+
+After the fixes, the mean knit-region difference across all 37 plates is 3.7
+(0–255 per channel), worst 11.4. What remains is antialiasing at stitch edges,
+which is visible only in high-contrast yarns at 8× and moves no pixel.
 
 ## Things deliberately not preserved
 
@@ -143,6 +176,6 @@ libpng already hands back rows top-down.
 
 ## What is not in the dependency graph
 
-`nm -u build/libsweater-core.a` should show only cairo, libpng, pthreads and
-libc. No `SLS*`, no `OBJC_*`, no `NS*`, no ImageIO. The `CG*` symbols that appear
+Excluding symbols defined inside the archive itself, `nm -u
+build/libsweater-core.a` shows only cairo, libpng, pthreads and libc/libm. No `SLS*`, no `OBJC_*`, no `NS*`, no ImageIO. The `CG*` symbols that appear
 undefined in `knit.o` are all defined in `sw_cg.o` inside the same archive.

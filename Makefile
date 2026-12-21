@@ -66,12 +66,50 @@ CORE_LIB := $(BUILD)/libsweater-core.a
 DAEMON_SRC := src/main.c src/wayland.c
 DAEMON_OBJ := $(DAEMON_SRC:src/%.c=$(BUILD)/%.o)
 
-.PHONY: all clean check-deps core
+# Offline preview and verification, ported from the macOS tests/render.c and
+# tests/collection_test.c. No compositor needed: they render to PNG and check
+# pixels. The collection test runs under sanitizers, as it does upstream.
+PREVIEW     := $(BUILD)/sweater-preview
+COLL_TEST   := $(BUILD)/collection-test
+TEST_CFLAGS := $(ALL_CFLAGS) -Itests
+SAN_FLAGS   := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
+OUTPUTS     := outputs
+
+.PHONY: all clean check-deps core preview catalogue bench test
 .DEFAULT_GOAL := all
 
-all: $(BIN)
+all: $(BIN) $(PREVIEW)
 
 core: $(CORE_LIB)
+
+$(PREVIEW): tests/render.c tests/catalogue.h $(CORE_LIB)
+	$(CC) $(TEST_CFLAGS) -o $@ tests/render.c $(CORE_LIB) $(LDFLAGS) $(CAIRO_LIBS) $(PNG_LIBS) -lm -lpthread
+
+# Built from sources rather than the archive so the sanitizers cover the core.
+$(COLL_TEST): tests/collection_test.c tests/catalogue.h $(GFX_SRC) $(KNIT_SRC)
+	$(CC) $(TEST_CFLAGS) $(SAN_FLAGS) -o $@ tests/collection_test.c $(GFX_SRC) $(KNIT_SRC) \
+		$(LDFLAGS) $(CAIRO_LIBS) $(PNG_LIBS) -lm -lpthread
+
+test: $(PREVIEW) $(COLL_TEST)
+	$(COLL_TEST)
+	$(PREVIEW)
+
+# One sheet of ten sweaters, as `make preview` does upstream.
+preview: $(PREVIEW)
+	@mkdir -p $(OUTPUTS)
+	$(PREVIEW) $(OUTPUTS)/collection-preview.png
+
+# The full catalogue, named exactly like the macOS docs/collection/*.png, so
+# scripts/compare-collection.py can diff the two directories file by file.
+catalogue: $(PREVIEW)
+	@mkdir -p $(OUTPUTS)/collection
+	$(PREVIEW) --catalogue $(OUTPUTS)/collection
+	$(PREVIEW) --classics $(OUTPUTS)/collection
+	$(PREVIEW) --individual $(OUTPUTS)/collection
+	$(PREVIEW) --styles $(OUTPUTS)/collection/styles-comparison.png
+
+bench: $(PREVIEW)
+	$(PREVIEW) --bench
 
 $(CORE_LIB): $(CORE_OBJ)
 	@mkdir -p $(BUILD)
@@ -82,7 +120,10 @@ $(BIN): $(DAEMON_OBJ) $(CORE_LIB) $(PROTO_SRC)
 
 $(BUILD)/%.o: src/%.c $(PROTO_HDR)
 	@mkdir -p $(dir $@)
-	$(CC) $(ALL_CFLAGS) -c $< -o $@
+	$(CC) $(ALL_CFLAGS) -MMD -MP -c $< -o $@
+
+# Header dependencies, so editing sw_cg.h or knit.h rebuilds what includes it.
+-include $(CORE_OBJ:.o=.d) $(DAEMON_OBJ:.o=.d)
 
 clean:
 	rm -rf $(BUILD)

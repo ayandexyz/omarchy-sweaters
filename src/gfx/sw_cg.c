@@ -176,6 +176,13 @@ CGContextRef CGBitmapContextCreate(void *buf, int w, int h, int bits_per_compone
   cairo_translate(c->cr, 0, (double)h);
   cairo_scale(c->cr, 1, -1);
 
+  // A grey context stores its level as A8 alpha, and OVER would composite
+  // alpha (0.22 over 1.0 gives 1.0), so a later strand could never darken an
+  // earlier one. CoreGraphics paints opaque grey on top (0.22 over 1.0 gives
+  // 0.22). SOURCE does exactly that: dst = g*coverage + dst*(1 - coverage).
+  // It is exact for opaque grey, which is all the renderer draws here.
+  if (c->gray) cairo_set_operator(c->cr, CAIRO_OPERATOR_SOURCE);
+
   return c;
 }
 
@@ -197,6 +204,14 @@ void *CGBitmapContextGetDataRaw(CGContextRef c) {
 
 size_t CGBitmapContextGetBytesPerRow(CGContextRef c) {
   return c ? (c->scratch ? c->user_stride : c->stride) : 0;
+}
+
+size_t CGBitmapContextGetWidth(CGContextRef c) {
+  return c ? (size_t)c->w : 0;
+}
+
+size_t CGBitmapContextGetHeight(CGContextRef c) {
+  return c ? (size_t)c->h : 0;
 }
 
 CGImageRef CGBitmapContextCreateImage(CGContextRef c) {
@@ -397,42 +412,27 @@ static void rp_quad(struct sw_replay *r, double qx, double qy, double x, double 
 
 static void rp_ellipse(struct sw_replay *r, const struct sw_elem *e,
                        float x, float y, float w, float h) {
+  // Four quarter arcs, each a cubic whose control points sit KAPPA of the
+  // radius along the tangents at both ends. Points go through the element's
+  // transform one by one, so a rotated ellipse stays an ellipse.
   double rx = w / 2.0, ry = h / 2.0;
   double mx = x + rx, my = y + ry;
   double ox = rx * SW_KAPPA, oy = ry * SW_KAPPA;
-  double px, py;
-
-  rp_point(e, (float)mx, (float)y, &px, &py);
-  rp_move(r, px, py);
-
+  // (end x, end y, control 1 x, control 1 y, control 2 x, control 2 y)
+  const double arcs[4][6] = {
+    { mx,      my + ry, mx + rx, my + oy, mx + ox, my + ry },
+    { mx - rx, my,      mx - ox, my + ry, mx - rx, my + oy },
+    { mx,      my - ry, mx - rx, my - oy, mx - ox, my - ry },
+    { mx + rx, my,      mx + ox, my - ry, mx + rx, my - oy },
+  };
+  double px, py, ax, ay, bx, by;
   rp_point(e, (float)(mx + rx), (float)my, &px, &py);
-  rp_point(e, (float)(mx + rx), (float)(my - oy), &px, &py);
-  {
-    double ax, ay;
-    rp_point(e, (float)(mx + ox), (float)y, &ax, &ay);
-    rp_point(e, (float)(mx + rx), (float)my, &px, &py);
-    rp_cubic(r, ax, ay, px, py, px, py);
-  }
-  rp_point(e, (float)(mx + rx), (float)(my + oy), &px, &py);
-  {
-    double ax, ay, bx, by;
-    rp_point(e, (float)(mx + ox), (float)(y + h), &ax, &ay);
-    rp_point(e, (float)mx, (float)(y + h), &bx, &by);
-    rp_cubic(r, ax, ay, bx, by, bx, by);
-  }
-  rp_point(e, (float)(mx - ox), (float)(y + h), &px, &py);
-  {
-    double ax, ay, bx, by;
-    rp_point(e, (float)(mx - rx), (float)(my + oy), &ax, &ay);
-    rp_point(e, (float)(mx - rx), (float)my, &bx, &by);
-    rp_cubic(r, ax, ay, bx, by, bx, by);
-  }
-  rp_point(e, (float)(mx - rx), (float)(my - oy), &px, &py);
-  {
-    double ax, ay, bx, by;
-    rp_point(e, (float)(mx - ox), (float)y, &ax, &ay);
-    rp_point(e, (float)mx, (float)y, &bx, &by);
-    rp_cubic(r, ax, ay, bx, by, bx, by);
+  rp_move(r, px, py);
+  for (int i = 0; i < 4; i++) {
+    rp_point(e, (float)arcs[i][2], (float)arcs[i][3], &ax, &ay);
+    rp_point(e, (float)arcs[i][4], (float)arcs[i][5], &bx, &by);
+    rp_point(e, (float)arcs[i][0], (float)arcs[i][1], &px, &py);
+    rp_cubic(r, ax, ay, bx, by, px, py);
   }
   cairo_close_path(r->cr);
   r->open = false;
@@ -635,6 +635,20 @@ void CGContextAddPath(CGContextRef c, CGPathRef p) {
 }
 
 void CGContextFillPath(CGContextRef c) { cairo_fill(c->cr); }
+
+void CGContextEOFillPath(CGContextRef c) {
+  cairo_set_fill_rule(c->cr, CAIRO_FILL_RULE_EVEN_ODD);
+  cairo_fill(c->cr);
+  cairo_set_fill_rule(c->cr, CAIRO_FILL_RULE_WINDING);
+}
+
+void CGContextFillEllipseInRect(CGContextRef c, struct CGRect rect) {
+  CGMutablePathRef p = CGPathCreateMutable();
+  CGPathAddEllipseInRect(p, NULL, rect);
+  CGContextAddPath(c, p);
+  CFRelease(p);
+  cairo_fill(c->cr);
+}
 void CGContextStrokePath(CGContextRef c) { cairo_stroke(c->cr); }
 
 void CGContextFillRect(CGContextRef c, struct CGRect rect) {
@@ -707,6 +721,17 @@ void CGContextDrawTiledImage(CGContextRef c, struct CGRect rect, CGImageRef img)
   // CoreGraphics fills the clip's bounding box with repeats anchored at
   // rect.origin; cairo_paint over a REPEAT pattern fills the clip itself,
   // which is the same picture and cheaper for a ring-shaped clip.
+  //
+  // CoreGraphics also snaps the repeat to whole device pixels, so a tile
+  // stretched to a fractional width (knit.c fits whole repeats between solid
+  // corners) repeats every 53 px rather than alternating 53 and 54. Measured
+  // against the macOS catalogue; without this, stripes drift along long edges.
+  double ax = rect.size.width, ay = 0.0, bx = 0.0, by = rect.size.height;
+  cairo_user_to_device_distance(c->cr, &ax, &ay);
+  cairo_user_to_device_distance(c->cr, &bx, &by);
+  double wd = hypot(ax, ay), hd = hypot(bx, by);
+  if (wd > 0.0) rect.size.width *= (float)(fmax(1.0, round(wd)) / wd);
+  if (hd > 0.0) rect.size.height *= (float)(fmax(1.0, round(hd)) / hd);
   cairo_pattern_t *pat = image_pattern(c, img, rect, CAIRO_EXTEND_REPEAT);
   if (!pat) return;
   cairo_save(c->cr);
@@ -715,3 +740,5 @@ void CGContextDrawTiledImage(CGContextRef c, struct CGRect rect, CGImageRef img)
   cairo_restore(c->cr);
   cairo_pattern_destroy(pat);
 }
+
+struct _cairo *sw_cg_cairo(CGContextRef c) { return c ? c->cr : NULL; }

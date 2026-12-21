@@ -131,6 +131,8 @@ CGContextRef CGBitmapContextCreate(void *buf, int w, int h, int bits_per_compone
 uint32_t *CGBitmapContextGetData(CGContextRef c);
 void *CGBitmapContextGetDataRaw(CGContextRef c);
 size_t CGBitmapContextGetBytesPerRow(CGContextRef c);
+size_t CGBitmapContextGetWidth(CGContextRef c);
+size_t CGBitmapContextGetHeight(CGContextRef c);
 
 // Snapshots the context's pixels into a new image, as CoreGraphics does. The
 // image owns its copy, so the caller may free the context's buffer afterwards.
@@ -201,6 +203,8 @@ void CGContextSetInterpolationQuality(CGContextRef c, CGInterpolationQuality q);
 
 void CGContextAddPath(CGContextRef c, CGPathRef p);
 void CGContextFillPath(CGContextRef c);
+void CGContextEOFillPath(CGContextRef c);
+void CGContextFillEllipseInRect(CGContextRef c, struct CGRect rect);
 void CGContextStrokePath(CGContextRef c);
 void CGContextFillRect(CGContextRef c, struct CGRect rect);
 void CGContextClipToRect(CGContextRef c, struct CGRect rect);
@@ -214,3 +218,10 @@ void CGContextDrawImage(CGContextRef c, struct CGRect rect, CGImageRef img);
 // rect.origin with rect.size as the repeat. cairo has no direct equivalent;
 // see sw_cg.c for the pattern-based emulation.
 void CGContextDrawTiledImage(CGContextRef c, struct CGRect rect, CGImageRef img);
+
+// ---- not CoreGraphics -------------------------------------------------------
+
+// The cairo context behind a CGContextRef, for callers that need something
+// CoreGraphics would do through another framework (the preview CLI's text,
+// which upstream draws with CoreText). Its CTM is the context's current one.
+struct _cairo *sw_cg_cairo(CGContextRef c);
