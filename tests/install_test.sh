@@ -70,6 +70,14 @@ grep -q "width = 14" "$HOME/.config/omarchy-sweaters/settings.conf" || fail "ins
   || fail "reinstall changed the file set"
 echo "PASS: the installed binary runs; installing twice is a clean upgrade"
 
+# A knitted bar: uninstall must hand the bar its own background back. The
+# omarchy stub answers `bar background` with glassy, like a stock bar.
+cat >>"$T/stubs/omarchy" <<'STUB'
+if [[ "$*" == "bar background" ]]; then echo glassy; fi
+STUB
+"$HOME/.local/bin/omarchy-sweaters" bar on >/dev/null
+grep -q "bar-restore = glassy" "$HOME/.config/omarchy-sweaters/settings.conf" || fail "bar on did not remember"
+
 # ---- uninstall ----------------------------------------------------------------------
 : >"$LOG"
 touch "$XDG_RUNTIME_DIR/omarchy-sweaters.lock"    # as a daemon would have left it
@@ -78,6 +86,8 @@ left=$(files)
 [[ $left == "./.config/omarchy-sweaters/settings.conf" ]] || fail "uninstall left:$(echo; echo "$left")"
 [[ ! -e $XDG_RUNTIME_DIR/omarchy-sweaters.lock ]] || fail "lock file left"
 grep -q "Kept your settings" "$T/uninstall.out" || fail "uninstall did not mention the kept settings"
+grep -qx "omarchy bar background glassy" "$LOG" || fail "uninstall did not restore the bar's background"
+grep -qx "bar = off" "$HOME/.config/omarchy-sweaters/settings.conf" || fail "kept settings still knit the bar"
 grep -q "systemctl --user disable --now omarchy-sweaters.service" "$LOG" || fail "daemon not stopped"
 grep -q "omarchy plugin disable $ID" "$LOG" || fail "widget not unloaded from the shell"
 grep -q "omarchy-shell shell rescanPlugins" "$LOG" || fail "shell not told the widget is gone"

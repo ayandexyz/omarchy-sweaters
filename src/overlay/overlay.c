@@ -17,6 +17,7 @@
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 
 #define SW_NAMESPACE "omarchy-sweaters"
+#define SW_BAR_SURFACE_NAMESPACE "omarchy-sweaters-bar"
 
 struct sw_buffer {
   struct wl_buffer *buffer;
@@ -39,6 +40,11 @@ struct sw_surface {
   int width, height;      // logical, from configure
   uint32_t scale120;      // preferred scale x 120; 120 = 1.0
   bool configured, dirty;
+
+  // A bar surface knits the Omarchy bar instead of drawing window sweaters.
+  bool bar;
+  struct sw_rect bar_rect;   // output-local, logical; set through margins
+  enum sw_bar_edge edge;
   struct wl_callback *frame;
   struct sw_buffer buffers[2];
 };
@@ -51,6 +57,12 @@ struct sw_overlay {
   void *filter_ctx;
   struct sw_surface *surfaces[SW_MAX_OUTPUTS];
   int count;
+  // The knitted bar, one surface per output that has a bar.
+  struct sw_surface *bars[SW_MAX_OUTPUTS];
+  int bar_count;
+  bool bar_on;
+  uint32_t bar_color;
+  int bar_chart;
   // The monitors last drawn against: a change in layout or active workspace
   // needs a redraw even when no window reported a change.
   struct sw_monitor monitors[SW_MONITORS_MAX];
@@ -175,7 +187,9 @@ static void draw(struct sw_surface *s) {
   // The wl_output name is matched to Hyprland's monitor name every frame: it
   // can arrive after the surface exists, and monitors can be renamed.
   const struct sw_monitor *m = monitor_for(o, sw_wayland_output_name(o->wl, s->global));
-  if (m) {
+  if (s->bar) {
+    sw_scene_draw_bar(c, s->width, s->height, s->edge, o->bar_color, o->bar_chart);
+  } else if (m) {
     struct sw_scene_window windows[256];
     int n = collect(o, m, windows, 256);
     struct sw_scene_style style = o->style;
@@ -241,14 +255,19 @@ static const struct wp_fractional_scale_v1_listener fractional_listener = {
   .preferred_scale = preferred_scale,
 };
 
-static void surface_add(struct sw_overlay *o, struct wl_output *output, uint32_t global) {
-  if (o->count >= SW_MAX_OUTPUTS) return;
+// A layer surface on `output`, not yet committed. The window overlay sits on
+// the top layer, above windows; the bar fabric on the bottom layer, below
+// windows and above the wallpaper, where the bar's transparent background
+// lets it show.
+static struct sw_surface *surface_new(struct sw_overlay *o, struct wl_output *output,
+                                      uint32_t global, bool bar) {
   struct sw_surface *s = calloc(1, sizeof *s);
-  if (!s) return;
+  if (!s) return NULL;
   s->overlay = o;
   s->output = output;
   s->global = global;
   s->scale120 = 120;
+  s->bar = bar;
 
   struct sw_wayland *w = o->wl;
   s->surface = wl_compositor_create_surface(w->compositor);
@@ -265,8 +284,10 @@ static void surface_add(struct sw_overlay *o, struct wl_output *output, uint32_t
 
   // The top layer sits above windows and below the overlay layer, where
   // notifications and launchers live. A fullscreen window hides it.
-  s->layer = zwlr_layer_shell_v1_get_layer_surface(w->layer_shell, s->surface, output,
-                                                   ZWLR_LAYER_SHELL_V1_LAYER_TOP, SW_NAMESPACE);
+  s->layer = zwlr_layer_shell_v1_get_layer_surface(
+      w->layer_shell, s->surface, output,
+      bar ? ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM : ZWLR_LAYER_SHELL_V1_LAYER_TOP,
+      bar ? SW_BAR_SURFACE_NAMESPACE : SW_NAMESPACE);
   zwlr_layer_surface_v1_set_anchor(s->layer,
       ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP | ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
       ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
@@ -277,6 +298,13 @@ static void surface_add(struct sw_overlay *o, struct wl_output *output, uint32_t
   zwlr_layer_surface_v1_set_keyboard_interactivity(s->layer,
       ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE);
   zwlr_layer_surface_v1_add_listener(s->layer, &layer_listener, s);
+  return s;
+}
+
+static void surface_add(struct sw_overlay *o, struct wl_output *output, uint32_t global) {
+  if (o->count >= SW_MAX_OUTPUTS) return;
+  struct sw_surface *s = surface_new(o, output, global, false);
+  if (!s) return;
   wl_surface_commit(s->surface);   // no buffer yet: asks for a configure
   o->surfaces[o->count++] = s;
 }
@@ -297,6 +325,12 @@ static void on_output_added(void *ctx, struct wl_output *output, uint32_t global
 
 static void on_output_removed(void *ctx, uint32_t global) {
   struct sw_overlay *o = ctx;
+  for (int i = 0; i < o->bar_count; i++) {
+    if (o->bars[i]->global != global) continue;
+    surface_destroy(o->bars[i]);
+    o->bars[i] = o->bars[--o->bar_count];
+    break;
+  }
   for (int i = 0; i < o->count; i++) {
     if (o->surfaces[i]->global != global) continue;
     surface_destroy(o->surfaces[i]);
@@ -327,6 +361,7 @@ void sw_overlay_destroy(struct sw_overlay *o) {
   if (!o) return;
   o->wl->hooks = (struct sw_wayland_hooks){0};
   for (int i = 0; i < o->count; i++) surface_destroy(o->surfaces[i]);
+  for (int i = 0; i < o->bar_count; i++) surface_destroy(o->bars[i]);
   wl_display_flush(o->wl->display);
   free(o);
 }
@@ -346,7 +381,71 @@ void sw_overlay_set_style(struct sw_overlay *o, struct sw_scene_style style) {
   mark_all(o);
 }
 
-void sw_overlay_redraw(struct sw_overlay *o) { mark_all(o); }
+void sw_overlay_redraw(struct sw_overlay *o) {
+  mark_all(o);
+  for (int i = 0; i < o->bar_count; i++) o->bars[i]->dirty = true;
+}
+
+void sw_overlay_set_bar(struct sw_overlay *o, bool on, uint32_t color, int chart) {
+  o->bar_on = on;
+  o->bar_color = color;
+  o->bar_chart = chart;
+  for (int i = 0; i < o->bar_count; i++) o->bars[i]->dirty = true;
+}
+
+// ---- the knitted bar -------------------------------------------------------------
+
+static void bar_destroy_at(struct sw_overlay *o, int i) {
+  surface_destroy(o->bars[i]);
+  o->bars[i] = o->bars[--o->bar_count];
+}
+
+// Which edge a bar hugs: the side of the output it is nearest.
+static enum sw_bar_edge bar_edge(struct sw_rect r, const struct sw_monitor *m) {
+  if (r.w >= r.h) return r.y + r.h / 2 < m->area.h / 2 ? SW_BAR_TOP : SW_BAR_BOTTOM;
+  return r.x + r.w / 2 < m->area.w / 2 ? SW_BAR_LEFT : SW_BAR_RIGHT;
+}
+
+// Place `s` over `r` (output-local) by anchoring to every edge and carving
+// the rest away with margins, which works the same for a bar on any side.
+static void bar_place(struct sw_surface *s, struct sw_rect r, const struct sw_monitor *m) {
+  int right = m->area.w - (r.x + r.w), bottom = m->area.h - (r.y + r.h);
+  zwlr_layer_surface_v1_set_margin(s->layer, r.y, right > 0 ? right : 0,
+                                   bottom > 0 ? bottom : 0, r.x);
+  s->bar_rect = r;
+  s->edge = bar_edge(r, m);
+  wl_surface_commit(s->surface);   // the configure that follows resizes it
+}
+
+// One bar surface per output that has a bar while the bar is on; none
+// otherwise. Run before drawing, so a moved, hidden or restarted bar is
+// followed on the next frame.
+static void bars_reconcile(struct sw_overlay *o) {
+  const struct sw_tracker *t = o->tracker;
+  for (int i = 0; i < o->count; i++) {
+    struct sw_surface *out = o->surfaces[i];
+    const char *name = sw_wayland_output_name(o->wl, out->global);
+    const struct sw_monitor *m = monitor_for(o, name);
+    const struct sw_bar *b = m ? sw_tracker_bar(t, name) : NULL;
+    int at = -1;
+    for (int k = 0; k < o->bar_count; k++)
+      if (o->bars[k]->global == out->global) at = k;
+    if (!o->bar_on || !b) {
+      if (at >= 0) bar_destroy_at(o, at);
+      continue;
+    }
+    struct sw_rect r = { b->rect.x - m->area.x, b->rect.y - m->area.y, b->rect.w, b->rect.h };
+    if (at < 0) {
+      if (o->bar_count >= SW_MAX_OUTPUTS) continue;
+      struct sw_surface *s = surface_new(o, out->output, out->global, true);
+      if (!s) continue;
+      o->bars[o->bar_count++] = s;
+      bar_place(s, r, m);
+    } else if (memcmp(&o->bars[at]->bar_rect, &r, sizeof r) != 0) {
+      bar_place(o->bars[at], r, m);
+    }
+  }
+}
 
 static void on_added(void *ctx, const struct sw_window *w) {
   (void)w;
@@ -386,9 +485,14 @@ static bool hook_before_wait(void *ctx) {
     o->monitor_count = t->monitor_count;
     mark_all(o);
   }
+  bars_reconcile(o);
   if (wl_display_dispatch_pending(o->wl->display) < 0) return false;
   for (int i = 0; i < o->count; i++) {
     struct sw_surface *s = o->surfaces[i];
+    if (s->configured && s->dirty && !s->frame) draw(s);
+  }
+  for (int i = 0; i < o->bar_count; i++) {
+    struct sw_surface *s = o->bars[i];
     if (s->configured && s->dirty && !s->frame) draw(s);
   }
   if (wl_display_flush(o->wl->display) < 0 && errno != EAGAIN) {

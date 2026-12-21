@@ -35,6 +35,15 @@ struct sw_monitor {
   int special_ws;        // open special workspace id (negative), 0 = none
 };
 
+// The Omarchy bar, as a layer surface. Its rectangle is where the knitted
+// bar goes; Hyprland reports it in global layout coordinates, like windows.
+#define SW_BAR_NAMESPACE "omarchy-bar"
+
+struct sw_bar {
+  char monitor[32];
+  struct sw_rect rect;
+};
+
 // Hyprland fullscreen modes (the client's "fullscreen" field).
 enum { SW_FS_NONE = 0, SW_FS_MAXIMIZED = 1, SW_FS_FULLSCREEN = 2, SW_FS_BOTH = 3 };
 
@@ -97,13 +106,15 @@ struct sw_tracker {
   struct sw_monitor monitors[SW_MONITORS_MAX];
   int monitor_count;
   struct sw_hypr_options options;
+  struct sw_bar bars[SW_MONITORS_MAX];
+  int bar_count;
 
   uint64_t active;        // focused window address, 0 = none
   bool active_known;      // an event or snapshot has told us
 
   // Set by events whose effect only a fresh snapshot can show. The daemon
   // fetches one and clears them; tests read them directly.
-  bool clients_stale, monitors_stale, options_stale;
+  bool clients_stale, monitors_stale, options_stale, layers_stale;
 
   // When a snapshot last showed any window move or resize (ms, the clock the
   // snapshots were stamped with). The live loop polls faster shortly after,
@@ -124,6 +135,14 @@ bool sw_tracker_apply_monitors(struct sw_tracker *t, const char *json);
 // absent from it are removed. Returns false, leaving state untouched, if the
 // JSON is not an array of clients.
 bool sw_tracker_apply_clients(struct sw_tracker *t, const char *json, double now);
+
+// Apply a j/layers reply: finds the Omarchy bar on each monitor. Returns
+// false, leaving state untouched, if the JSON is not Hyprland's layer map.
+bool sw_tracker_apply_layers(struct sw_tracker *t, const char *json);
+
+// The bar on `monitor` (by name), or NULL if it has none (hidden, or not the
+// Omarchy bar).
+const struct sw_bar *sw_tracker_bar(const struct sw_tracker *t, const char *monitor);
 
 // Replace the Hyprland options; frames are recomputed and any window whose
 // frame moved is reported as a geometry change.

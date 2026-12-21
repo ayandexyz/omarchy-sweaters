@@ -35,6 +35,13 @@ say() { printf '  %s\n' "$*"; }
 gone() { [[ -e $1 || -L $1 ]] || return 1; rm -rf "$1"; say "removed $1"; }
 
 echo "Removing"
+# A knitted bar had its own background made transparent; put it back while
+# the program that remembers the old one is still here. Also leaves the kept
+# settings saying `bar = off`, so a reinstall starts consistent.
+if [[ -x $BINDIR/omarchy-sweaters ]] \
+   && grep -qsE '^bar *= *(on|yes|true|1)\b' "$CONFIG/omarchy-sweaters/settings.conf"; then
+  "$BINDIR/omarchy-sweaters" bar off >/dev/null && say "restored the bar's own background"
+fi
 if [[ -f $UNITDIR/$UNIT ]]; then
   # Stopping takes the sweaters off screen at once.
   "$SYSTEMCTL" --user disable --now "$UNIT" >/dev/null 2>&1 || true

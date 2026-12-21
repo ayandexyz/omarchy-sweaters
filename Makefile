@@ -71,7 +71,7 @@ SCENE_SRC   := src/overlay/scene.c
 OVERLAY_SRC := src/overlay/overlay.c $(SCENE_SRC)
 
 # Settings file, live reload, and the commands that edit it.
-CONFIG_SRC := src/config/settings.c src/config/watch.c
+CONFIG_SRC := src/config/settings.c src/config/watch.c src/config/theme.c
 
 DAEMON_SRC := src/main.c src/wayland.c src/daemon.c src/cli.c $(OVERLAY_SRC) $(CONFIG_SRC)
 DAEMON_OBJ := $(DAEMON_SRC:src/%.c=$(BUILD)/%.o) $(TRACK_OBJ)

@@ -112,6 +112,11 @@ Live-window probes must not run unattended: they create visible windows.
 - **Install and autostart** (phase 6): per-user, no sudo; a systemd user unit
   on `graphical-session.target` (Omarchy's uwsm session provides it) rather
   than a line in the user's `autostart.lua`.
+- **Knitted bar** (after phase 6): fabric on the bottom layer under a
+  transparent Omarchy bar, rather than a replacement bar plugin; the yarn
+  follows the text colour the bar picks for the wallpaper. The daemon never
+  edits shell config; `bar on` / `bar off` do, through `omarchy bar
+  background`, and remember what to restore.
 - **Bar widget** (phase 6): yes, as a hosted shell plugin under
   `~/.config/omarchy/plugins/io.github.ayandexyz.omarchy-sweaters/`, a thin
   front end over the CLI. It never draws sweaters or talks to the daemon.

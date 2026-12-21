@@ -144,6 +144,34 @@ static void test_rounded_and_empty(void) {
   CGContextRelease(c);
 }
 
+// The bar fabric fills its canvas exactly, on whichever edge the bar sits,
+// and is knitted in the yarn it was given.
+static void test_bar_fabric(void) {
+  const struct { enum sw_bar_edge edge; float w, h; } bars[] = {
+    { SW_BAR_TOP, W, 24 }, { SW_BAR_BOTTOM, W, 30 },
+    { SW_BAR_LEFT, 28, H }, { SW_BAR_RIGHT, 40, H },
+  };
+  for (int i = 0; i < 4; i++) {
+    CGContextRef c = canvas();
+    sw_scene_draw_bar(c, bars[i].w, bars[i].h, bars[i].edge, 0xff1f1f28u, -1);
+    double r = 0, g = 0, b = 0;
+    int n = 0;
+    for (float y = 0.5f; y < bars[i].h - 1; y += 1.f)
+      for (float x = 0.5f; x < bars[i].w - 1; x += 3.f) {
+        uint32_t p = pixel(c, x, y);
+        assert((p >> 24) == 255);                   // no gaps, no seams
+        r += (p >> 16) & 255; g += (p >> 8) & 255; b += p & 255; n++;
+      }
+    // Plain knit in the theme's dark bar yarn stays that dark, bluish colour.
+    r /= n; g /= n; b /= n;
+    assert(r < 70 && g < 70 && b < 80 && b >= r);
+    // And nothing outside the bar.
+    if (bars[i].w < W) assert(alpha(c, bars[i].w + 2, H / 2) == 0);
+    if (bars[i].h < H) assert(alpha(c, W / 2, bars[i].h + 2) == 0);
+    CGContextRelease(c);
+  }
+}
+
 int main(void) {
   knit_charts_load(NULL);
   const float scales[] = { 1.f, 1.25f, 2.f };
@@ -154,9 +182,10 @@ int main(void) {
     test_floating_over_tiled();
     test_floating_order();
     test_rounded_and_empty();
+    test_bar_fabric();
   }
   knit_flush_cache();
   puts("PASS: overlay scene stacking at 1x, 1.25x and 2x: tuck, tiled gaps, "
-       "floating over tiled, floating order, rounding");
+       "floating over tiled, floating order, rounding, bar fabric on all four edges");
   return 0;
 }

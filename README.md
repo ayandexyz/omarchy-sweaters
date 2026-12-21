@@ -127,7 +127,17 @@ omarchy-sweaters width 14           # band width (macOS presets: 6 8 12 14 18 28
 omarchy-sweaters pattern            # list patterns; `pattern zigzag` for all apps,
                                     # `pattern by-app` for each app's own
 omarchy-sweaters inactive dim       # unfocused windows: colour, dim or grey
+omarchy-sweaters bar on             # knit the Omarchy bar too; `bar off` to stop
+omarchy-sweaters bar on zigzag      # ...in a pattern; `bar pattern none` for plain
 ```
+
+**The knitted bar.** `bar on` makes the bar's own background transparent
+(`omarchy bar background none`) and knits fabric underneath it; `bar off`, and
+uninstalling, put the old background back. The yarn is chosen so the bar's
+text stays readable: a clear Omarchy bar picks light or dark text from the
+wallpaper under it, so the knit is the theme's dark bar colour under light
+text and its light text colour under dark text. A new theme or wallpaper is
+followed at once.
 
 | File | What it holds |
 | --- | --- |

@@ -45,3 +45,14 @@ struct sw_scene_style {
 // coordinates. Does not clear the canvas first. Reorders nothing in `w`.
 void sw_scene_draw(CGContextRef c, const struct sw_scene_window *w, int n,
                    struct sw_scene_style style);
+
+// Where a bar sits on its output: which way the fabric faces.
+enum sw_bar_edge { SW_BAR_TOP, SW_BAR_BOTTOM, SW_BAR_LEFT, SW_BAR_RIGHT };
+
+// Fills a `w` x `h` canvas (y down) with knitted fabric for the Omarchy bar.
+// The fabric is the edge band of an imaginary window lying just inside the
+// bar, its other three sides far off the canvas, so the stitches run along
+// the bar in one direction, with no seams or corners: the same knit as the
+// window sweaters, cut to the bar.
+void sw_scene_draw_bar(CGContextRef c, float w, float h, enum sw_bar_edge edge,
+                       uint32_t color, int chart);

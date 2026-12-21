@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "config/settings.h"
+#include "config/theme.h"
 #include "config/watch.h"
 #include "knit/apps.h"
 #include "knit/chart.h"
@@ -58,7 +59,36 @@ struct daemon {
   struct sw_watch watch;
   struct sw_overlay *overlay;
   struct sw_live_hooks overlay_hooks;
+  const struct sw_tracker *tracker;
+  struct sw_bar_colours colours;   // the theme's bar colours
+  uint32_t bar_yarn;               // the one that contrasts with the bar's text
+  bool yarn_known;
+  struct sw_bar yarn_bar;          // the bar the yarn was chosen for
 };
+
+// Ask which yarn keeps the bar's text readable (see config/theme.h). Only
+// while the bar is knitted: the sampler runs ImageMagick, and a user who never
+// knits the bar should never pay for it.
+static void choose_yarn(struct daemon *d) {
+  const struct sw_bar *b = d->tracker->bar_count ? &d->tracker->bars[0] : NULL;
+  const char *edge = "top";
+  int size = 24;
+  if (b) {
+    const struct sw_monitor *m = NULL;
+    for (int i = 0; i < d->tracker->monitor_count; i++)
+      if (!strcmp(d->tracker->monitors[i].name, b->monitor)) m = &d->tracker->monitors[i];
+    bool across = b->rect.w >= b->rect.h;
+    size = across ? b->rect.h : b->rect.w;
+    if (m) {
+      int y = b->rect.y - m->area.y, x = b->rect.x - m->area.x;
+      edge = across ? (y + b->rect.h / 2 < m->area.h / 2 ? "top" : "bottom")
+                    : (x + b->rect.w / 2 < m->area.w / 2 ? "left" : "right");
+    }
+    d->yarn_bar = *b;
+  }
+  d->bar_yarn = sw_theme_bar_yarn(&d->colours, edge, size);
+  d->yarn_known = true;
+}
 
 static bool wants(void *ctx, const struct sw_window *w) {
   const struct daemon *d = ctx;
@@ -70,6 +100,21 @@ static void apply_pattern(const struct sw_settings *s) {
     fprintf(stderr, "omarchy-sweaters: no pattern '%s'; using by-app\n", s->pattern);
     knit_pattern_select("by-app");
   }
+}
+
+// The knitted bar: the theme's own bar colour as yarn, plain or charted. Off
+// while paused, like every sweater.
+static void apply_bar(struct daemon *d) {
+  const struct sw_settings *s = &d->settings;
+  int chart = -1;
+  if (strcmp(s->bar_pattern, "none") != 0) {
+    chart = knit_chart_index(s->bar_pattern);
+    if (chart < 0)
+      fprintf(stderr, "omarchy-sweaters: no bar pattern '%s'; knitting it plain\n", s->bar_pattern);
+  }
+  bool on = s->enabled && s->bar;
+  if (on && !d->yarn_known) choose_yarn(d);
+  sw_overlay_set_bar(d->overlay, on, d->bar_yarn, chart);
 }
 
 static void apply_settings(struct daemon *d) {
@@ -85,6 +130,7 @@ static void apply_settings(struct daemon *d) {
   sw_overlay_set_style(d->overlay, style);
   // Also marks every output dirty, so a pause or a toggle shows at once.
   sw_overlay_set_filter(d->overlay, wants, d);
+  apply_bar(d);
 }
 
 static void reload_settings(struct daemon *d) {
@@ -105,6 +151,7 @@ static void reload_charts(struct daemon *d) {
   // Chart indices can shift when a PNG is added or removed.
   knit_flush_cache();
   apply_pattern(&d->settings);
+  apply_bar(d);   // a bar chart's index can move too
   sw_overlay_redraw(d->overlay);
 }
 
@@ -117,11 +164,24 @@ static bool watch_readable(void *ctx) {
     sw_overlay_redraw(d->overlay);
   }
   if (changed & SW_WATCH_SETTINGS) reload_settings(d);
+  if (changed & SW_WATCH_THEME) {
+    // New theme colours, or a new wallpaper that may flip the bar's text.
+    sw_theme_bar(&d->colours);
+    d->yarn_known = false;
+    apply_bar(d);
+  }
   return true;
 }
 
 static bool before_wait(void *ctx) {
   struct daemon *d = ctx;
+  // The bar moved, resized or came back: the sampler's strip moved with it.
+  const struct sw_tracker *t = d->tracker;
+  if (d->yarn_known && t->bar_count
+      && memcmp(&t->bars[0], &d->yarn_bar, sizeof d->yarn_bar) != 0) {
+    d->yarn_known = false;
+    apply_bar(d);
+  }
   return d->overlay_hooks.before_wait(d->overlay_hooks.ctx);
 }
 
@@ -143,19 +203,20 @@ int sw_daemon_run(float width, volatile sig_atomic_t *stop) {
     return 1;
   }
 
-  struct daemon d = { .width_override = width };
+  struct sw_tracker t = {0};
+  struct daemon d = { .width_override = width, .tracker = &t };
+  sw_theme_bar(&d.colours);
   sw_settings_init(&d.settings);
   sw_settings_load(&d.settings);
   knit_apps_load();                       // seeds apps.conf on first run
   knit_charts_load(sw_charts_dir());
-  if (!sw_watch_open(&d.watch, sw_config_dir(), sw_charts_dir())) {
+  if (!sw_watch_open(&d.watch, sw_config_dir(), sw_charts_dir(), sw_theme_current_dir())) {
     // Still useful without live reload; say so rather than fail.
     fprintf(stderr, "omarchy-sweaters: cannot watch %s (%s); changes need a restart\n",
             sw_config_dir(), strerror(errno));
     d.watch.fd = -1;
   }
 
-  struct sw_tracker t = {0};
   d.overlay = sw_overlay_create(&w, &t, (struct sw_scene_style){ .band = d.settings.width });
   if (!d.overlay) {
     fprintf(stderr, "omarchy-sweaters: cannot create the overlay (no wl_shm?)\n");

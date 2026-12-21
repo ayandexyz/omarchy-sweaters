@@ -43,5 +43,11 @@ void sw_overlay_set_style(struct sw_overlay *o, struct sw_scene_style style);
 // changed, which no window event would report.
 void sw_overlay_redraw(struct sw_overlay *o);
 
+// Knit the Omarchy bar: a second surface per output, on the bottom layer
+// (below windows, above the wallpaper), exactly where the tracker says the
+// bar is. It shows only through a bar whose own background is transparent;
+// `omarchy-sweaters bar on` arranges that. `chart` is -1 for plain knit.
+void sw_overlay_set_bar(struct sw_overlay *o, bool on, uint32_t color, int chart);
+
 // Hooks for sw_live_run: the Wayland fd, and drawing before each wait.
 struct sw_live_hooks sw_overlay_hooks(struct sw_overlay *o);

@@ -13,6 +13,8 @@
 //   apps     = on             # the default for every app...
 //   off      = kitty          # ...except these Wayland classes
 //   on       = firefox        # (an `on` line matters when apps = off)
+//   bar      = off            # knit the Omarchy bar too
+//   bar-pattern = none        # none (plain, in the theme's bar colour) or a chart
 //
 // Per-app lines name the window's raw Wayland class, matched
 // case-insensitively, as `omarchy-sweaters --track` prints it: a Chromium
@@ -38,6 +40,11 @@ struct sw_settings {
   char pattern[64];
   enum sw_inactive inactive;
   bool apps_on;                 // default for apps with no exception
+  bool bar;                     // knit the Omarchy bar's background
+  char bar_pattern[64];         // "none" or a chart name
+  // The bar background (`omarchy bar background`) that `bar on` replaced
+  // with "none", for `bar off` and uninstall to put back. Empty = untouched.
+  char bar_restore[16];
   struct sw_exception *exceptions;
   int exception_count, exception_cap;
 };

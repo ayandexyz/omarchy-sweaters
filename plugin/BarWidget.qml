@@ -25,6 +25,7 @@ BarWidget {
   property string widthValue: "12"
   property string patternValue: "by-app"
   property string inactiveValue: "colour"
+  property bool barKnitted: false
 
   // From `omarchy-sweaters status`, refreshed whenever the card opens.
   property bool daemonRunning: true
@@ -53,7 +54,7 @@ BarWidget {
   // settings.conf is `key = value` with # comments; missing keys keep the
   // daemon's defaults, so start from those on every read.
   function readSettings(text) {
-    let knitting = true, width = "12", pattern = "by-app", look = "colour"
+    let knitting = true, width = "12", pattern = "by-app", look = "colour", bar = false
     for (const raw of String(text || "").split("\n")) {
       const line = raw.replace(/#.*/, "").trim()
       const eq = line.indexOf("=")
@@ -64,11 +65,13 @@ BarWidget {
       else if (key === "width" && isFinite(Number(value))) width = String(Number(value))
       else if (key === "pattern") pattern = value
       else if (key === "inactive") look = value.toLowerCase().replace("gray", "grey").replace("color", "colour")
+      else if (key === "bar") bar = /^(yes|true|on|1)$/i.test(value)
     }
     root.knitting = knitting
     root.widthValue = width
     root.patternValue = pattern
     root.inactiveValue = look
+    root.barKnitted = bar
   }
 
   // Only two lines matter: "daemon: running" and "focused: on <class>".
@@ -205,6 +208,32 @@ BarWidget {
             root.sweaters("app " + (root.focusedOn ? "off" : "on"))
             root.focusedOn = !root.focusedOn
           }
+        }
+      }
+
+      Item {
+        width: parent.width
+        height: Math.max(barLabel.implicitHeight, barSwitch.implicitHeight)
+
+        Text {
+          id: barLabel
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: strings.t("knitBar")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+        ToggleSwitch {
+          id: barSwitch
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          checked: root.barKnitted
+          foreground: Commons.Color.popups.text
+          // `bar on` also makes this bar's background transparent so the
+          // wool shows through; `bar off` puts the old background back.
+          onToggled: root.sweaters(root.barKnitted ? "bar off" : "bar on")
         }
       }
 

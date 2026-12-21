@@ -19,6 +19,7 @@ void sw_settings_init(struct sw_settings *s) {
   snprintf(s->pattern, sizeof s->pattern, "by-app");
   s->inactive = SW_INACTIVE_COLOUR;
   s->apps_on = true;
+  snprintf(s->bar_pattern, sizeof s->bar_pattern, "none");
 }
 
 void sw_settings_free(struct sw_settings *s) {
@@ -137,6 +138,17 @@ static bool apply_line(struct sw_settings *s, char *line) {
     // Exceptions are kept verbatim while parsing and only compared with the
     // default at the end, so line order in the file does not matter.
     s->apps_on = b;
+  } else if (!strcasecmp(key, "bar")) {
+    int b = parse_bool(value);
+    if (b < 0) return false;
+    s->bar = b;
+  } else if (!strcasecmp(key, "bar-pattern")) {
+    if (strlen(value) >= sizeof s->bar_pattern || strpbrk(value, " \t")) return false;
+    snprintf(s->bar_pattern, sizeof s->bar_pattern, "%s", value);
+  } else if (!strcasecmp(key, "bar-restore")) {
+    // Only the values `omarchy bar background` takes: it is passed to it.
+    if (strcmp(value, "opaque") && strcmp(value, "glassy") && strcmp(value, "none")) return false;
+    snprintf(s->bar_restore, sizeof s->bar_restore, "%s", value);
   } else if (!strcasecmp(key, "on") || !strcasecmp(key, "off")) {
     bool on = !strcasecmp(key, "on");
     if (strlen(value) >= SW_CLASS_MAX) return false;
@@ -188,11 +200,21 @@ char *sw_settings_format(const struct sw_settings *s) {
       "# Unfocused windows: colour, dim or grey.\n"
       "inactive = %s\n"
       "\n"
+      "# Knit the Omarchy bar too. `omarchy-sweaters bar on` also makes the bar's\n"
+      "# own background transparent so the wool shows, and `bar off` puts it back.\n"
+      "bar = %s\n"
+      "# none (plain knit in the theme's bar colour, so text stays readable) or a chart.\n"
+      "bar-pattern = %s\n"
+      "%s%s%s"
+      "\n"
       "# Which apps wear sweaters: `apps` is the default, and each on/off line is an\n"
       "# exception, by Wayland class as `omarchy-sweaters --track` prints it.\n"
       "apps = %s\n",
       s->enabled ? "yes" : "no", (double)s->width, s->pattern,
-      inactive[s->inactive], s->apps_on ? "on" : "off");
+      inactive[s->inactive], s->bar ? "on" : "off", s->bar_pattern,
+      s->bar_restore[0] ? "# Set by `bar on`: the bar background to restore.\nbar-restore = " : "",
+      s->bar_restore, s->bar_restore[0] ? "\n" : "",
+      s->apps_on ? "on" : "off");
   for (int i = 0; i < s->exception_count && n > 0 && (size_t)n < cap; i++)
     n += snprintf(out + n, cap - (size_t)n, "%s = %s\n",
                   s->exceptions[i].on ? "on" : "off", s->exceptions[i].cls);

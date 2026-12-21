@@ -418,6 +418,37 @@ settings folder — then install again.
   matches the daemon's whole command line instead, and never a running
   `omarchy-sweaters status`.
 
+### Extra — The knitted bar
+
+Asked for after phase 6: the Omarchy bar itself wearing a sweater.
+
+- [x] `omarchy-sweaters bar on [PATTERN] | off | pattern NAME`, and a switch
+      in the bar widget
+- [x] The fabric is a second layer surface per output on the **bottom** layer
+      (below windows, above the wallpaper), carved to the bar's rectangle with
+      margins, so it follows a bar on any edge. The bar's rectangle comes from
+      `j/layers` (namespace `omarchy-bar`), refreshed on `openlayer` /
+      `closelayer` for the bar and on monitor changes.
+- [x] It is knitted as the edge band of an imaginary window just inside the
+      bar, its other sides far off the canvas: one direction of stitches, no
+      seams, the same renderer as the window sweaters.
+- [x] `bar on` sets `omarchy bar background none` (or the wool would be
+      hidden) and remembers the old background once; `bar off` and
+      `uninstall.sh` restore it.
+
+**Found live:** the first version knitted in the theme's dark bar colour, and
+the bar's icons vanished. A clear Omarchy bar does not look at what is behind
+it: `omarchy-bar-text-color` samples the *wallpaper* and answers with the
+theme's bar text colour, its contrast colour, or "mist". On the light
+wallpaper it chose dark text, on dark wool. The daemon now asks the same
+sampler (same arguments, a 2 s timeout, only while the bar is knitted) and
+knits in whichever colour the text is not; it asks again on a theme switch,
+a new wallpaper, or a moved bar. Without the sampler it keeps the dark yarn.
+
+One residual risk: the shell passes the sampler the spans of its widgets, the
+daemon cannot, so on a wallpaper that changes sharply along the bar the two
+could disagree.
+
 ### Phase 7 — Polish
 
 - [ ] Dimmed and greyed look for unfocused windows

@@ -87,6 +87,19 @@ static void refresh_options(struct sw_tracker *t) {
   sw_tracker_set_options(t, &o);
 }
 
+static bool refresh_layers(struct sw_tracker *t) {
+  char err[256];
+  char *reply = hypr_request("j/layers", err, sizeof err);
+  if (!reply) {
+    fprintf(stderr, "omarchy-sweaters: layers: %s\n", err);
+    return false;
+  }
+  bool ok = sw_tracker_apply_layers(t, reply);
+  if (!ok) fprintf(stderr, "omarchy-sweaters: layers: unexpected reply\n");
+  free(reply);
+  return ok;
+}
+
 static void on_event(void *ctx, const char *event, const char *data) {
   sw_tracker_apply_event(ctx, event, data, now_ms());
 }
@@ -108,7 +121,7 @@ int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop,
     return 1;
   }
   refresh_options(t);
-  if (!refresh_monitors(t) || !refresh_clients(t)) {
+  if (!refresh_monitors(t) || !refresh_layers(t) || !refresh_clients(t)) {
     close(fd);
     return 1;
   }
@@ -150,6 +163,7 @@ int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop,
     if (t->options_stale) refresh_options(t);
     // Monitors first: which workspaces are visible decides what is shown.
     if (t->monitors_stale && !refresh_monitors(t)) { status = 1; break; }
+    if (t->layers_stale && !refresh_layers(t)) { status = 1; break; }
     double now = now_ms();
     if (t->clients_stale || now >= next_poll) {
       if (!refresh_clients(t)) { status = 1; break; }

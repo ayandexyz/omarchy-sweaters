@@ -13,9 +13,10 @@ static bool ends_with(const char *s, const char *suffix) {
   return a >= b && strcmp(s + a - b, suffix) == 0;
 }
 
-bool sw_watch_open(struct sw_watch *w, const char *config_dir, const char *charts_dir) {
+bool sw_watch_open(struct sw_watch *w, const char *config_dir, const char *charts_dir,
+                   const char *theme_current_dir) {
   memset(w, 0, sizeof *w);
-  w->config_wd = w->charts_wd = -1;
+  w->config_wd = w->charts_wd = w->theme_wd = -1;
   w->fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
   if (w->fd < 0) return false;
   w->config_wd = inotify_add_watch(w->fd, config_dir, EVENTS);
@@ -30,6 +31,7 @@ bool sw_watch_open(struct sw_watch *w, const char *config_dir, const char *chart
   const char *slash = strrchr(charts_dir, '/');
   snprintf(w->charts_name, sizeof w->charts_name, "%s", slash ? slash + 1 : charts_dir);
   w->charts_wd = inotify_add_watch(w->fd, charts_dir, EVENTS);
+  if (theme_current_dir) w->theme_wd = inotify_add_watch(w->fd, theme_current_dir, EVENTS);
   return true;
 }
 
@@ -61,6 +63,11 @@ unsigned sw_watch_read(struct sw_watch *w) {
           }
           changed |= SW_WATCH_CHARTS;
         }
+      } else if (e->wd == w->theme_wd) {
+        // `omarchy theme set` rewrites theme.generation once the new theme is
+        // in place; a new wallpaper re-points the background link.
+        if (strcmp(name, "theme.generation") == 0 || strcmp(name, "background") == 0)
+          changed |= SW_WATCH_THEME;
       } else if (e->wd == w->charts_wd) {
         if (e->mask & IN_IGNORED) w->charts_wd = -1;   // folder deleted
         else if (ends_with(name, ".png")) changed |= SW_WATCH_CHARTS;

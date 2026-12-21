@@ -328,6 +328,49 @@ bool sw_tracker_apply_clients(struct sw_tracker *t, const char *json, double now
   return true;
 }
 
+// ---- layers -------------------------------------------------------------------------
+
+// {"eDP-1": {"levels": {"2": [{"namespace": "omarchy-bar", "x": 0, ...}]}}}
+bool sw_tracker_apply_layers(struct sw_tracker *t, const char *json) {
+  json_object *root = json_tokener_parse(json);
+  if (!root || !json_object_is_type(root, json_type_object)) {
+    json_object_put(root);
+    return false;
+  }
+  struct sw_bar next[SW_MONITORS_MAX];
+  int n = 0;
+  json_object_object_foreach(root, monitor, mon) {
+    json_object *levels;
+    if (n >= SW_MONITORS_MAX || !json_object_object_get_ex(mon, "levels", &levels)
+        || !json_object_is_type(levels, json_type_object)) continue;
+    bool found = false;
+    json_object_object_foreach(levels, level, list) {
+      (void)level;
+      if (found || !json_object_is_type(list, json_type_array)) continue;
+      for (size_t i = 0; i < json_object_array_length(list) && !found; i++) {
+        json_object *l = json_object_array_get_idx(list, i);
+        if (strcmp(get_string(l, "namespace"), SW_BAR_NAMESPACE) != 0) continue;
+        struct sw_bar *b = &next[n];
+        copy_str(b->monitor, sizeof b->monitor, monitor);
+        b->rect = (struct sw_rect){ get_int(l, "x", 0), get_int(l, "y", 0),
+                                    get_int(l, "w", 0), get_int(l, "h", 0) };
+        if (b->rect.w > 0 && b->rect.h > 0) { n++; found = true; }
+      }
+    }
+  }
+  json_object_put(root);
+  memcpy(t->bars, next, sizeof next);
+  t->bar_count = n;
+  t->layers_stale = false;
+  return true;
+}
+
+const struct sw_bar *sw_tracker_bar(const struct sw_tracker *t, const char *monitor) {
+  for (int i = 0; i < t->bar_count; i++)
+    if (strcmp(t->bars[i].monitor, monitor) == 0) return &t->bars[i];
+  return NULL;
+}
+
 // ---- options ----------------------------------------------------------------------------
 
 void sw_tracker_set_options(struct sw_tracker *t, const struct sw_hypr_options *o) {
@@ -395,9 +438,16 @@ void sw_tracker_apply_event(struct sw_tracker *t, const char *event,
     "workspacev2", "focusedmonv2", "activespecialv2", "moveworkspacev2",
     "monitoraddedv2", "monitorremovedv2", "destroyworkspacev2",
   };
+  if ((strcmp(event, "openlayer") == 0 || strcmp(event, "closelayer") == 0)) {
+    // Only the bar matters; every other layer (launchers, notifications,
+    // the sweaters' own) comes and goes without changing anything here.
+    if (strcmp(data, SW_BAR_NAMESPACE) == 0) t->layers_stale = true;
+    return;
+  }
   for (size_t i = 0; i < sizeof monitor_events / sizeof *monitor_events; i++)
     if (strcmp(event, monitor_events[i]) == 0) {
       t->monitors_stale = true;
+      t->layers_stale = true;   // a monitor change moves or recreates its bar
       // Windows on the workspace that just appeared were already tracked,
       // but a monitor change can also move windows between outputs.
       if (strncmp(event, "monitor", 7) == 0 || strcmp(event, "moveworkspacev2") == 0)
@@ -416,7 +466,7 @@ void sw_tracker_apply_event(struct sw_tracker *t, const char *event,
       return;
     }
   if (strcmp(event, "configreloaded") == 0) {
-    t->clients_stale = t->monitors_stale = t->options_stale = true;
+    t->clients_stale = t->monitors_stale = t->options_stale = t->layers_stale = true;
   }
 }
 

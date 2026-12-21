@@ -59,3 +59,24 @@ void sw_scene_draw(CGContextRef c, const struct sw_scene_window *w, int n,
   }
   free(order);
 }
+
+void sw_scene_draw_bar(CGContextRef c, float w, float h, enum sw_bar_edge edge,
+                       uint32_t color, int chart) {
+  if (w <= 0 || h <= 0) return;
+  // Far enough that the imaginary window's corners and other sides never
+  // reach the canvas, at any band width.
+  const float far = 4096.f, overhang = 64.f;
+  bool across = edge == SW_BAR_TOP || edge == SW_BAR_BOTTOM;
+  float band = across ? h : w;
+  CGRect win;
+  switch (edge) {
+    case SW_BAR_TOP:    win = CGRectMake(-overhang, h, w + 2 * overhang, far); break;
+    case SW_BAR_BOTTOM: win = CGRectMake(-overhang, -far, w + 2 * overhang, far); break;
+    case SW_BAR_LEFT:   win = CGRectMake(w, -overhang, far, h + 2 * overhang); break;
+    default:            win = CGRectMake(-far, -overhang, far, h + 2 * overhang); break;
+  }
+  CGContextSaveGState(c);
+  CGContextClipToRect(c, CGRectMake(0, 0, w, h));
+  knit_draw(c, win, 0.f, band, color, chart, 0.f, SW_SCENE_TUCK);
+  CGContextRestoreGState(c);
+}

@@ -12,5 +12,6 @@
   "inactive": "Unfocused windows",
   "inactive.colour": "Colour",
   "inactive.dim": "Dim",
-  "inactive.grey": "Grey"
+  "inactive.grey": "Grey",
+  "knitBar": "Knit this bar"
 }

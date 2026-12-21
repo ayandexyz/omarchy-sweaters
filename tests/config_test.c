@@ -10,10 +10,12 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "cli.h"
 #include "config/settings.h"
+#include "config/theme.h"
 #include "config/watch.h"
 #include "daemon.h"
 
@@ -123,7 +125,10 @@ static void test_files_and_watch(void) {
   sw_settings_init(&s);
   assert(sw_settings_load(&s) && s.enabled);              // missing file: defaults
   struct sw_watch w;
-  assert(sw_watch_open(&w, dir, sw_charts_dir()));
+  char theme[256];
+  snprintf(theme, sizeof theme, "%s/state-current", g_home);
+  assert(mkdir(theme, 0755) == 0);
+  assert(sw_watch_open(&w, dir, sw_charts_dir(), theme));
   assert(sw_watch_read(&w) == 0);
 
   // The CLI's way: temp file + rename. One SETTINGS change, temp ignored.
@@ -164,9 +169,17 @@ static void test_files_and_watch(void) {
   assert(sw_watch_read(&w) == SW_WATCH_CHARTS);
   unlink(path);
   sw_watch_read(&w);
+  // A theme switch: Omarchy rewrites theme.generation; other files there
+  // (the background link, icon caches) are not theme changes.
+  snprintf(path, sizeof path, "%s/theme.generation", theme);
+  write_file(path, "42");
+  assert(sw_watch_read(&w) == SW_WATCH_THEME);
+  snprintf(path, sizeof path, "%s/icons.revision", theme);
+  write_file(path, "1");
+  assert(sw_watch_read(&w) == 0);
   sw_watch_close(&w);
   sw_settings_free(&s);
-  puts("PASS: settings save atomically; inotify sees settings, apps.conf and charts, not temp files");
+  puts("PASS: settings save atomically; inotify sees settings, apps.conf, charts and theme switches");
 }
 
 // ---- commands -----------------------------------------------------------------------
@@ -221,6 +234,120 @@ static void test_cli(void) {
   puts("PASS: commands edit settings.conf, reject bad values, leave the file intact");
 }
 
+static void test_bar_settings_and_theme(void) {
+  struct sw_settings s;
+  sw_settings_init(&s);
+  assert(!s.bar && !strcmp(s.bar_pattern, "none") && !s.bar_restore[0]);
+  int skipped = sw_settings_parse(&s,
+      "bar = on\nbar-pattern = zigzag\nbar-restore = glassy\n"
+      "bar-restore = sideways\n"        // not a bar background: never passed on
+      "bar-pattern = two words\n");
+  assert(skipped == 2);
+  assert(s.bar && !strcmp(s.bar_pattern, "zigzag") && !strcmp(s.bar_restore, "glassy"));
+  char *text = sw_settings_format(&s);
+  assert(strstr(text, "bar-restore = glassy"));
+  struct sw_settings back;
+  sw_settings_init(&back);
+  assert(sw_settings_parse(&back, text) == 0);
+  assert(back.bar && !strcmp(back.bar_pattern, "zigzag") && !strcmp(back.bar_restore, "glassy"));
+  free(text);
+  back.bar_restore[0] = '\0';
+  text = sw_settings_format(&back);
+  assert(!strstr(text, "bar-restore"));            // nothing to restore: no line
+  free(text);
+  sw_settings_free(&back);
+  sw_settings_free(&s);
+
+  // The theme's bar colours, as the shell resolves them.
+  struct sw_bar_colours c;
+  sw_theme_parse_bar(
+      "[font]\nbackground = \"#ffffff\"\n"       // another section's key
+      "[bar]\n# comment\nbackground-alpha = 0.5\n" // a longer key
+      "  background = '#2A2A37'\ntext = \"#DCD7BA\"\n",
+      "accent = \"#000000\"\nbackground = \"#1f1f28\"\nforeground = \"#c8c093\"\n", &c);
+  assert(c.background == 0xff2a2a37u && c.text == 0xffdcd7bau && c.contrast == 0xff1f1f28u);
+  sw_theme_parse_bar(NULL, "background = \"#101010\"\nforeground = \"#eeeeee\"\n", &c);
+  assert(c.background == 0xff101010u && c.text == 0xffeeeeeeu && c.contrast == 0xff101010u);
+  sw_theme_parse_bar("[bar]\nbackground = \"#12345\"\n", "background = \"#1234567\"\n", &c);
+  assert(c.background == SW_THEME_FALLBACK && c.text == SW_THEME_FALLBACK_TEXT);   // malformed
+  sw_theme_parse_bar(NULL, NULL, &c);
+  assert(c.background == SW_THEME_FALLBACK && c.contrast == SW_THEME_FALLBACK);
+
+  // The yarn is whichever colour the bar's text is not.
+  struct sw_bar_colours k = { .background = 0xff2a2a37u, .text = 0xffdcd7bau,
+                              .contrast = 0xff1f1f28u };
+  assert(sw_theme_yarn_for_answer(&k, "#1f1f28") == 0xffdcd7bau);   // dark text: light yarn
+  assert(sw_theme_yarn_for_answer(&k, "#1F1F28") == 0xffdcd7bau);
+  assert(sw_theme_yarn_for_answer(&k, "#dcd7ba") == 0xff2a2a37u);   // light text: dark yarn
+  assert(sw_theme_yarn_for_answer(&k, "mist") == 0xff2a2a37u);      // mist is light text
+  assert(sw_theme_yarn_for_answer(&k, "") == 0xff2a2a37u);          // no sampler
+  assert(sw_theme_yarn_for_answer(&k, NULL) == 0xff2a2a37u);
+
+  // The sampler itself, replaced by stubs: its answer, a failure, a hang.
+  char stub[512];
+  snprintf(stub, sizeof stub, "%s/sampler", g_home);
+  write_file(stub, "#!/bin/sh\n[ \"$1 $2 $3 $4\" = 'top 24 #dcd7ba #1f1f28' ] && echo '#1f1f28'\n");
+  assert(chmod(stub, 0755) == 0);
+  setenv("SW_BAR_TEXT_COLOR", stub, 1);
+  assert(sw_theme_bar_yarn(&k, "top", 24) == 0xffdcd7bau);
+  write_file(stub, "#!/bin/sh\necho '#1f1f28'\nexit 3\n");
+  assert(sw_theme_bar_yarn(&k, "top", 24) == 0xff2a2a37u);         // failed: dark yarn
+  write_file(stub, "#!/bin/sh\nexec sleep 30\n");
+  struct timespec t0, t1;
+  clock_gettime(CLOCK_MONOTONIC, &t0);
+  assert(sw_theme_bar_yarn(&k, "top", 24) == 0xff2a2a37u);         // hung: killed
+  clock_gettime(CLOCK_MONOTONIC, &t1);
+  assert(t1.tv_sec - t0.tv_sec < 4);
+  setenv("SW_BAR_TEXT_COLOR", "/nonexistent/sampler", 1);
+  assert(sw_theme_bar_yarn(&k, "top", 24) == 0xff2a2a37u);         // missing
+  unsetenv("SW_BAR_TEXT_COLOR");
+  puts("PASS: bar settings round trip; the yarn contrasts with the bar's text; sampler failures fall back");
+}
+
+// `bar on` makes the Omarchy bar transparent and remembers its background
+// once; `bar off` restores it. A stub stands in for `omarchy`.
+static void test_cli_bar(void) {
+  char stub[512], log[512], current[512];
+  snprintf(stub, sizeof stub, "%s/omarchy-stub", g_home);
+  snprintf(log, sizeof log, "%s/omarchy.log", g_home);
+  snprintf(current, sizeof current, "%s/bar-background", g_home);
+  char script[2048];
+  snprintf(script, sizeof script,
+      "#!/bin/sh\n"
+      "echo \"$*\" >>'%s'\n"
+      "if [ \"$*\" = 'bar background' ]; then cat '%s'; exit 0; fi\n"
+      "if [ \"$1 $2\" = 'bar background' ]; then echo \"$3\" >'%s'; fi\n",
+      log, current, current);
+  write_file(stub, script);
+  assert(chmod(stub, 0755) == 0);
+  setenv("SW_OMARCHY", stub, 1);
+  write_file(current, "glassy\n");
+
+  assert(cli("bar", "on", NULL) == 0);
+  assert(strstr(slurp(current), "none"));                         // made transparent
+  assert(strstr(slurp(sw_settings_path()), "bar = on"));
+  assert(strstr(slurp(sw_settings_path()), "bar-restore = glassy"));
+  // A second `bar on` must not remember "none" over "glassy".
+  assert(cli("bar", "on", "zigzag") == 0);
+  assert(strstr(slurp(sw_settings_path()), "bar-restore = glassy"));
+  assert(strstr(slurp(sw_settings_path()), "bar-pattern = zigzag"));
+  assert(cli("bar", "pattern", "no-such-chart") == 2 && cli("bar", "pattern", NULL) == 2);
+  assert(cli("bar", "pattern", "none") == 0 && cli("bar", "sideways", NULL) == 2);
+  assert(cli("bar", NULL, NULL) == 0);
+  assert(cli("bar", "off", NULL) == 0);
+  assert(strstr(slurp(current), "glassy"));                       // put back
+  assert(strstr(slurp(sw_settings_path()), "bar = off"));
+  assert(!strstr(slurp(sw_settings_path()), "bar-restore"));
+
+  // A bar that was already transparent: nothing to remember or restore.
+  write_file(current, "none\n");
+  write_file(log, "");
+  assert(cli("bar", "on", NULL) == 0 && cli("bar", "off", NULL) == 0);
+  assert(!strstr(slurp(log), "bar background none") && !strstr(slurp(log), "bar background glassy"));
+  unsetenv("SW_OMARCHY");
+  puts("PASS: bar on makes the bar transparent and remembers it once; bar off restores it");
+}
+
 static void test_instance(void) {
   assert(!sw_daemon_running());
   char path[512];
@@ -241,6 +368,8 @@ int main(void) {
   test_toggles_and_roundtrip();
   test_files_and_watch();
   test_cli();
+  test_bar_settings_and_theme();
+  test_cli_bar();
   test_instance();
   char cmd[256];
   snprintf(cmd, sizeof cmd, "rm -rf '%s'", g_home);

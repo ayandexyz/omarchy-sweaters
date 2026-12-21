@@ -1,0 +1,177 @@
+#include "config/theme.h"
+
+#include <ctype.h>
+#include <errno.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+const char *sw_theme_current_dir(void) {
+  static char dir[1024];
+  const char *state = getenv("XDG_STATE_HOME");
+  if (state && *state) {
+    snprintf(dir, sizeof dir, "%s/omarchy/current", state);
+  } else {
+    const char *home = getenv("HOME");
+    snprintf(dir, sizeof dir, "%s/.local/state/omarchy/current", home ? home : "");
+  }
+  return dir;
+}
+
+// "#rrggbb" (quotes optional) -> 0xffRRGGBB. False for anything else.
+static bool parse_hex(const char *v, uint32_t *out) {
+  while (*v == ' ' || *v == '\t' || *v == '"' || *v == '\'') v++;
+  if (*v != '#') return false;
+  v++;
+  for (int i = 0; i < 6; i++)
+    if (!isxdigit((unsigned char)v[i])) return false;
+  if (isxdigit((unsigned char)v[6])) return false;   // #rrggbbaa: not a bar colour here
+  char hex[7];
+  memcpy(hex, v, 6);
+  hex[6] = '\0';
+  *out = 0xff000000u | (uint32_t)strtoul(hex, NULL, 16);
+  return true;
+}
+
+// The value of `key` in TOML `section` ("" = top level), as a colour.
+static bool find_colour(const char *toml, const char *section, const char *key, uint32_t *out) {
+  if (!toml) return false;
+  bool in = section[0] == '\0';
+  size_t klen = strlen(key);
+  for (const char *p = toml; *p;) {
+    const char *nl = strchr(p, '\n');
+    size_t len = nl ? (size_t)(nl - p) : strlen(p);
+    const char *line = p;
+    p += len + (nl ? 1 : 0);
+    while (len && (*line == ' ' || *line == '\t')) { line++; len--; }
+    if (len && *line == '[') {
+      const char *end = memchr(line, ']', len);
+      in = end && (size_t)(end - line - 1) == strlen(section)
+           && strncmp(line + 1, section, strlen(section)) == 0;
+      continue;
+    }
+    if (!in || len <= klen || strncmp(line, key, klen) != 0) continue;
+    const char *rest = line + klen;
+    while (*rest == ' ' || *rest == '\t') rest++;
+    if (*rest != '=') continue;          // "background-alpha" is not "background"
+    if (parse_hex(rest + 1, out)) return true;
+  }
+  return false;
+}
+
+// The shell's own fallbacks: [bar] keys default to the theme's top-level
+// colours (see Commons/Color.qml), which default to Omarchy's dark bar.
+void sw_theme_parse_bar(const char *shell_toml, const char *colors_toml,
+                        struct sw_bar_colours *out) {
+  uint32_t bg = SW_THEME_FALLBACK, fg = SW_THEME_FALLBACK_TEXT;
+  find_colour(colors_toml, "", "background", &bg);
+  find_colour(colors_toml, "", "foreground", &fg);
+  out->contrast = bg;
+  out->background = bg;
+  out->text = fg;
+  find_colour(shell_toml, "bar", "background", &out->background);
+  find_colour(shell_toml, "bar", "text", &out->text);
+}
+
+static char *slurp(const char *path) {
+  FILE *f = fopen(path, "r");
+  if (!f) return NULL;
+  char *buf = malloc(65536);
+  if (buf) {
+    size_t n = fread(buf, 1, 65535, f);
+    buf[n] = '\0';
+  }
+  fclose(f);
+  return buf;
+}
+
+void sw_theme_bar(struct sw_bar_colours *out) {
+  char path[1100];
+  snprintf(path, sizeof path, "%s/theme/shell.toml", sw_theme_current_dir());
+  char *shell = slurp(path);
+  snprintf(path, sizeof path, "%s/theme/colors.toml", sw_theme_current_dir());
+  char *colors = slurp(path);
+  sw_theme_parse_bar(shell, colors, out);
+  free(shell);
+  free(colors);
+}
+
+uint32_t sw_theme_yarn_for_answer(const struct sw_bar_colours *c, const char *answer) {
+  uint32_t text;
+  if (answer && parse_hex(answer, &text) && text == c->contrast && c->contrast != c->text)
+    return c->text;           // dark text: light yarn
+  return c->background;       // light text or mist: dark yarn
+}
+
+// Runs argv[0] (no shell), returning the first line of its output, or "" if
+// it could not run, failed, or outlived `timeout_ms` (it is killed).
+static void run_capture(char *const argv[], char *out, size_t cap, int timeout_ms) {
+  out[0] = '\0';
+  int fds[2];
+  if (pipe(fds) < 0) return;
+  pid_t pid = fork();
+  if (pid < 0) {
+    close(fds[0]);
+    close(fds[1]);
+    return;
+  }
+  if (pid == 0) {
+    dup2(fds[1], 1);
+    close(fds[0]);
+    close(fds[1]);
+    execvp(argv[0], argv);
+    _exit(127);
+  }
+  close(fds[1]);
+  char buf[256];
+  size_t len = 0;
+  struct timespec start;
+  clock_gettime(CLOCK_MONOTONIC, &start);
+  for (;;) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    int left = timeout_ms - (int)((now.tv_sec - start.tv_sec) * 1000
+                                  + (now.tv_nsec - start.tv_nsec) / 1000000);
+    if (left <= 0) {
+      kill(pid, SIGKILL);
+      len = 0;
+      break;
+    }
+    struct pollfd p = { .fd = fds[0], .events = POLLIN };
+    int ready = poll(&p, 1, left);
+    if (ready < 0 && errno != EINTR) break;
+    if (ready <= 0) continue;   // timed out or interrupted: recheck the clock
+    ssize_t r = read(fds[0], buf + len, sizeof buf - 1 - len);
+    if (r <= 0) break;
+    len += (size_t)r;
+    if (len >= sizeof buf - 1) break;
+  }
+  close(fds[0]);
+  int status;
+  waitpid(pid, &status, 0);
+  if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) len = 0;
+  buf[len] = '\0';
+  size_t n = strcspn(buf, "\n");
+  if (n >= cap) n = cap - 1;
+  memcpy(out, buf, n);
+  out[n] = '\0';
+}
+
+uint32_t sw_theme_bar_yarn(const struct sw_bar_colours *c, const char *edge, int size) {
+  char text[8], contrast[8], px[16], answer[32];
+  snprintf(text, sizeof text, "#%06x", c->text & 0xffffffu);
+  snprintf(contrast, sizeof contrast, "#%06x", c->contrast & 0xffffffu);
+  snprintf(px, sizeof px, "%d", size > 0 ? size : 24);
+  const char *bin = getenv("SW_BAR_TEXT_COLOR");     // tests replace the sampler
+  char *const argv[] = { (char *)(bin && *bin ? bin : "omarchy-bar-text-color"),
+                         (char *)edge, px, text, contrast, NULL };
+  run_capture(argv, answer, sizeof answer, 2000);
+  return sw_theme_yarn_for_answer(c, answer);
+}

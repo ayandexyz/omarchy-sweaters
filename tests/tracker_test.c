@@ -530,6 +530,44 @@ static void test_titlebars(void) {
   puts("PASS: hyprbars titlebars: floating tagged windows only, stock bars, toggles, reload");
 }
 
+// ---- the bar's layer ---------------------------------------------------------------
+
+static void test_layers(void) {
+  struct sw_tracker t; struct log l;
+  start(&t, &l);
+  // Hyprland 0.57's j/layers shape, trimmed: per monitor, per level.
+  const char *json =
+    "{\"eDP-1\":{\"levels\":{"
+      "\"0\":[{\"address\":\"0x1\",\"x\":0,\"y\":0,\"w\":1536,\"h\":864,"
+             "\"namespace\":\"omarchy-background\",\"pid\":1}],"
+      "\"2\":[{\"address\":\"0x2\",\"x\":0,\"y\":0,\"w\":1536,\"h\":24,"
+             "\"namespace\":\"omarchy-bar\",\"pid\":1},"
+             "{\"address\":\"0x3\",\"x\":0,\"y\":0,\"w\":1536,\"h\":864,"
+             "\"namespace\":\"omarchy-sweaters\",\"pid\":2}]}},"
+    "\"HDMI-A-1\":{\"levels\":{\"2\":[{\"x\":1536,\"y\":0,\"w\":1920,\"h\":80,"
+             "\"namespace\":\"omarchy-dock\"}]}}}";
+  assert(sw_tracker_apply_layers(&t, json));
+  assert(t.bar_count == 1);
+  const struct sw_bar *b = sw_tracker_bar(&t, "eDP-1");
+  assert(b && b->rect.x == 0 && b->rect.y == 0 && b->rect.w == 1536 && b->rect.h == 24);
+  assert(sw_tracker_bar(&t, "HDMI-A-1") == NULL);   // a dock is not the bar
+  assert(!sw_tracker_apply_layers(&t, "[1,2]") && !sw_tracker_apply_layers(&t, "{"));
+  assert(t.bar_count == 1);                         // bad replies change nothing
+
+  // Only the bar's own layer events matter.
+  sw_tracker_apply_event(&t, "openlayer", "omarchy-sweaters", 0);
+  sw_tracker_apply_event(&t, "closelayer", "omarchy-notifications", 0);
+  assert(!t.layers_stale);
+  sw_tracker_apply_event(&t, "closelayer", "omarchy-bar", 0);
+  assert(t.layers_stale);
+  assert(sw_tracker_apply_layers(&t, "{\"eDP-1\":{\"levels\":{}}}"));
+  assert(!t.layers_stale && t.bar_count == 0);       // bar hidden: no fabric
+  sw_tracker_apply_event(&t, "monitorremovedv2", "1,OUT-1,desc", 0);
+  assert(t.layers_stale);
+  sw_tracker_free(&t);
+  puts("PASS: the Omarchy bar is found in j/layers; only its own layer events count");
+}
+
 // ---- event stream splitting ------------------------------------------------------------
 
 struct seen { int n; char ev[8][32]; char data[8][64]; };
@@ -620,8 +658,12 @@ static void fake_hyprland(int req, int evl) {
       char cmd[64] = {0};
       ssize_t n = read(fd, cmd, sizeof cmd - 1);
       (void)n;
+      // What Hyprland would say: the bar-less layer map, and plain text
+      // for options this fake does not have.
       char *reply = strcmp(cmd, "j/monitors") == 0 ? monitors_json(&m, 1)
-                                                   : clients_json(c, nclients);
+                  : strcmp(cmd, "j/layers") == 0 ? strdup("{}")
+                  : strncmp(cmd, "j/getoption", 11) == 0 ? strdup("no such option")
+                  : clients_json(c, nclients);
       write_all(fd, reply, strlen(reply));
       free(reply);
       close(fd);
@@ -714,6 +756,7 @@ int main(void) {
   test_fullscreen_and_groups();
   test_monitors();
   test_titlebars();
+  test_layers();
   test_lines();
   test_live_loop();
   puts("Tracker tests passed.");
