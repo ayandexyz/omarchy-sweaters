@@ -47,6 +47,8 @@ struct sw_overlay {
   struct sw_wayland *wl;
   const struct sw_tracker *tracker;
   struct sw_scene_style style;
+  sw_overlay_filter filter;
+  void *filter_ctx;
   struct sw_surface *surfaces[SW_MAX_OUTPUTS];
   int count;
   // The monitors last drawn against: a change in layout or active workspace
@@ -132,6 +134,7 @@ static int collect(const struct sw_overlay *o, const struct sw_monitor *m,
   for (int i = 0; i < t->count && n < cap; i++) {
     const struct sw_window *w = &t->windows[i];
     if (!w->shown || !overlaps(w->frame, m, o->style.band)) continue;
+    if (o->filter && !o->filter(o->filter_ctx, w)) continue;
     const struct app_rule *rule = knit_app_rule(w->app);
     out[n++] = (struct sw_scene_window){
       // The frame, titlebar included: the sweater goes around the whole window.
@@ -332,6 +335,19 @@ static void mark_all(struct sw_overlay *o) {
   for (int i = 0; i < o->count; i++) o->surfaces[i]->dirty = true;
 }
 
+void sw_overlay_set_filter(struct sw_overlay *o, sw_overlay_filter filter, void *ctx) {
+  o->filter = filter;
+  o->filter_ctx = ctx;
+  mark_all(o);
+}
+
+void sw_overlay_set_style(struct sw_overlay *o, struct sw_scene_style style) {
+  o->style = style;
+  mark_all(o);
+}
+
+void sw_overlay_redraw(struct sw_overlay *o) { mark_all(o); }
+
 static void on_added(void *ctx, const struct sw_window *w) {
   (void)w;
   mark_all(ctx);
@@ -384,9 +400,9 @@ static bool hook_before_wait(void *ctx) {
 
 struct sw_live_hooks sw_overlay_hooks(struct sw_overlay *o) {
   return (struct sw_live_hooks){
+    .sources = { { wl_display_get_fd(o->wl->display), o, hook_readable } },
+    .source_count = 1,
     .ctx = o,
-    .fd = wl_display_get_fd(o->wl->display),
-    .readable = hook_readable,
     .before_wait = hook_before_wait,
   };
 }

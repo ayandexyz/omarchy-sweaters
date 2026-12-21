@@ -70,7 +70,10 @@ TRACK_OBJ  := $(TRACK_SRC:src/%.c=$(BUILD)/%.o)
 SCENE_SRC   := src/overlay/scene.c
 OVERLAY_SRC := src/overlay/overlay.c $(SCENE_SRC)
 
-DAEMON_SRC := src/main.c src/wayland.c $(OVERLAY_SRC)
+# Settings file, live reload, and the commands that edit it.
+CONFIG_SRC := src/config/settings.c src/config/watch.c
+
+DAEMON_SRC := src/main.c src/wayland.c src/daemon.c src/cli.c $(OVERLAY_SRC) $(CONFIG_SRC)
 DAEMON_OBJ := $(DAEMON_SRC:src/%.c=$(BUILD)/%.o) $(TRACK_OBJ)
 
 # Offline preview and verification, ported from the macOS tests/render.c and
@@ -80,6 +83,7 @@ PREVIEW     := $(BUILD)/sweater-preview
 COLL_TEST   := $(BUILD)/collection-test
 TRACK_TEST  := $(BUILD)/tracker-test
 SCENE_TEST  := $(BUILD)/scene-test
+CONFIG_TEST := $(BUILD)/config-test
 TEST_CFLAGS := $(ALL_CFLAGS) -Itests
 SAN_FLAGS   := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
 OUTPUTS     := outputs
@@ -110,11 +114,20 @@ $(SCENE_TEST): tests/scene_test.c $(SCENE_SRC) src/overlay/scene.h $(GFX_SRC) $(
 	$(CC) $(TEST_CFLAGS) $(SAN_FLAGS) -o $@ tests/scene_test.c $(SCENE_SRC) $(GFX_SRC) $(KNIT_SRC) \
 		$(LDFLAGS) $(CAIRO_LIBS) $(PNG_LIBS) -lm -lpthread
 
-test: $(PREVIEW) $(COLL_TEST) $(TRACK_TEST) $(SCENE_TEST)
+# The control commands need the daemon's lock check and Hyprland's IPC
+# client, but never connect: tests name classes explicitly.
+$(CONFIG_TEST): tests/config_test.c $(CONFIG_SRC) src/cli.c src/daemon.c $(wildcard src/config/*.h) \
+                src/cli.h src/daemon.h $(DAEMON_OBJ) $(CORE_LIB) $(PROTO_SRC)
+	$(CC) $(TEST_CFLAGS) $(SAN_FLAGS) -o $@ tests/config_test.c $(CONFIG_SRC) src/cli.c src/daemon.c \
+		src/wayland.c $(OVERLAY_SRC) $(TRACK_SRC) $(GFX_SRC) $(KNIT_SRC) $(PROTO_SRC) \
+		$(LDFLAGS) $(LDLIBS) -lpthread
+
+test: $(PREVIEW) $(COLL_TEST) $(TRACK_TEST) $(SCENE_TEST) $(CONFIG_TEST)
 	$(COLL_TEST)
 	$(PREVIEW)
 	$(TRACK_TEST)
 	$(SCENE_TEST)
+	$(CONFIG_TEST)
 
 # One sheet of ten sweaters, as `make preview` does upstream.
 preview: $(PREVIEW)

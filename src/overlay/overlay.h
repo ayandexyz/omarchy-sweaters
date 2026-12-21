@@ -31,5 +31,17 @@ void sw_overlay_destroy(struct sw_overlay *o);
 // sw_tracker_init; it carries `o` as its context.
 struct sw_tracker_listener sw_overlay_listener(struct sw_overlay *o);
 
+// Which shown windows actually get a sweater: the per-app toggles and pause.
+// NULL (the default) means all of them. Takes effect on the next frame.
+typedef bool (*sw_overlay_filter)(void *ctx, const struct sw_window *w);
+void sw_overlay_set_filter(struct sw_overlay *o, sw_overlay_filter filter, void *ctx);
+
+// Width and inactive look; radius still follows Hyprland's rounding.
+void sw_overlay_set_style(struct sw_overlay *o, struct sw_scene_style style);
+
+// Redraw every output on the next frame, e.g. after apps.conf or the charts
+// changed, which no window event would report.
+void sw_overlay_redraw(struct sw_overlay *o);
+
 // Hooks for sw_live_run: the Wayland fd, and drawing before each wait.
 struct sw_live_hooks sw_overlay_hooks(struct sw_overlay *o);

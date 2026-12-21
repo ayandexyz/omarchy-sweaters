@@ -97,7 +97,7 @@ static double poll_interval(const struct sw_tracker *t, double now) {
 
 int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop,
                 const struct sw_live_hooks *hooks) {
-  struct sw_live_hooks none = { .fd = -1 };
+  struct sw_live_hooks none = {0};
   if (!hooks) hooks = &none;
   char err[256];
   // Subscribe before the first snapshot, so nothing that happens in between
@@ -120,20 +120,21 @@ int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop,
     if (hooks->before_wait && !hooks->before_wait(hooks->ctx)) { status = 1; break; }
     int timeout = (int)(next_poll - now_ms());
     if (timeout < 0) timeout = 0;
-    struct pollfd pfd[2] = {
-      { .fd = fd, .events = POLLIN },
-      { .fd = hooks->fd, .events = POLLIN },
-    };
-    int ready = poll(pfd, hooks->fd >= 0 ? 2 : 1, timeout);
+    struct pollfd pfd[1 + SW_LIVE_SOURCES] = { { .fd = fd, .events = POLLIN } };
+    for (int i = 0; i < hooks->source_count; i++)
+      pfd[1 + i] = (struct pollfd){ .fd = hooks->sources[i].fd, .events = POLLIN };
+    int ready = poll(pfd, (nfds_t)(1 + hooks->source_count), timeout);
     if (ready < 0) {
       if (errno == EINTR) continue;
       fprintf(stderr, "omarchy-sweaters: poll: %s\n", strerror(errno));
       status = 1;
       break;
     }
-    if (hooks->fd >= 0 && (pfd[1].revents & (POLLIN | POLLHUP | POLLERR))) {
-      if (!hooks->readable(hooks->ctx)) { status = 1; break; }
-    }
+    bool failed = false;
+    for (int i = 0; i < hooks->source_count && !failed; i++)
+      if (pfd[1 + i].revents & (POLLIN | POLLHUP | POLLERR))
+        failed = !hooks->sources[i].readable(hooks->sources[i].ctx);
+    if (failed) { status = 1; break; }
     if (pfd[0].revents & (POLLIN | POLLHUP | POLLERR)) {
       char chunk[4096];
       ssize_t n;

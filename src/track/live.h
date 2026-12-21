@@ -19,12 +19,21 @@
 #define SW_POLL_FAST_MS 16
 #define SW_POLL_FAST_FOR_MS 500
 
-// A second source to wait on, for the overlay's Wayland connection. All
-// optional; return false from either callback to end the loop with status 1.
-struct sw_live_hooks {
+// More fds to wait on besides Hyprland's event socket: the overlay's Wayland
+// connection, the config watcher. Return false from any callback to end the
+// loop with status 1.
+#define SW_LIVE_SOURCES 4
+
+struct sw_live_source {
+  int fd;
   void *ctx;
-  int fd;                          // -1 = none
-  bool (*readable)(void *ctx);     // `fd` has input
+  bool (*readable)(void *ctx);
+};
+
+struct sw_live_hooks {
+  struct sw_live_source sources[SW_LIVE_SOURCES];
+  int source_count;
+  void *ctx;
   bool (*before_wait)(void *ctx);  // state is settled: draw and flush now
 };
 

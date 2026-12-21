@@ -61,8 +61,11 @@ No credentials, no network endpoints, no privileged operations, no `sudo`.
 ## IPC
 
 - **Outbound:** Hyprland IPC for state and events.
-- **Inbound (phase 5):** a Unix control socket for pause/resume, per-app
-  toggles and config reload, consumed by the CLI and any later bar widget.
+- **Inbound:** none. The daemon watches `~/.config/omarchy-sweaters/` with
+  inotify; the CLI (and any later bar widget) edits `settings.conf`, and hand
+  edits work the same way. Decided in phase 5 instead of the control socket
+  first planned: the file already had to be watched for hand edits, so a
+  socket would only have added a second way in.
 
 ## Failure states
 
@@ -102,9 +105,11 @@ Live-window probes must not run unattended: they create visible windows.
 - **Window backend** (phase 3): the standalone layer-shell client, tracking
   windows over Hyprland IPC. Revisit only if phase 4 shows overlays cannot
   follow windows well enough; see PLAN.md.
+- **Config location** (phase 5): `~/.config/omarchy-sweaters/`
+  (`$XDG_CONFIG_HOME` honoured), holding `settings.conf`, `apps.conf` and
+  `charts/`. This matches how Omarchy keeps per-app config under `~/.config`.
+- **Control** (phase 5): files plus inotify, no socket; see IPC above.
 
 ## Open decisions
 
-- **Control surface** (phase 5/6): CLI-only, or CLI plus a bar widget.
-- **Config location:** `~/.config/omarchy-sweaters/` is assumed; confirm
-  against Omarchy conventions before phase 5.
+- **Bar widget** (phase 6): whether to add one on top of the CLI.

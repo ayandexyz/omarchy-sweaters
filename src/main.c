@@ -1,7 +1,8 @@
 // Omarchy Sweaters — entry point.
 //
-// Phase 4: with no options it dresses every window on screen. --track prints
-// what the tracker sees; --probe reports what the compositor offers.
+// With no arguments it runs the daemon: every window on screen gets a sweater.
+// Anything else is a control command (cli.c), which edits settings.conf for
+// the running daemon to pick up, or a diagnostic (--track, --probe).
 
 #include <inttypes.h>
 #include <signal.h>
@@ -9,32 +10,32 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cli.h"
+#include "daemon.h"
 #include "knit/apps.h"
-#include "knit/chart.h"
-#include "knit/knit.h"
-#include "overlay/overlay.h"
 #include "track/live.h"
 #include "wayland.h"
 
-#define SW_VERSION "0.0.4-phase4"
-
-// The macOS app's default border width.
-#define SW_DEFAULT_WIDTH 12.f
+#define SW_VERSION "0.0.5-phase5"
 
 static void usage(FILE *out) {
   fprintf(out,
           "omarchy-sweaters %s\n"
           "\n"
-          "usage: omarchy-sweaters [options]\n"
+          "usage: omarchy-sweaters [-w PX]      run: a sweater on every window\n"
+          "       omarchy-sweaters COMMAND [ARGS]\n"
           "\n"
-          "With no options, knits a sweater around every window until stopped.\n"
+          "Commands edit ~/.config/omarchy-sweaters/settings.conf; a running daemon\n"
+          "applies them at once, as it does hand edits there and to apps.conf.\n"
           "\n"
-          "  -w, --width PX  band width in logical pixels (default %g)\n"
-          "  -h, --help      show this help and exit\n"
-          "  -V, --version   show the version and exit\n"
+          "%s"
+          "\n"
+          "  -w, --width PX  band width for this run only (settings: `width`)\n"
+          "  --track         follow Hyprland's windows and print every change\n"
           "  --probe         connect, report compositor globals, exit\n"
-          "  --track         follow Hyprland's windows and print every change\n",
-          SW_VERSION, SW_DEFAULT_WIDTH);
+          "  -h, --help      show this help and exit\n"
+          "  -V, --version   show the version and exit\n",
+          SW_VERSION, sw_cli_usage);
 }
 
 // Prints the registry and the layer-shell version we bound. Useful for
@@ -115,39 +116,6 @@ static void track_changed(void *ctx, const struct sw_window *w, unsigned what) {
   print_window('~', w, what);
 }
 
-static int run(float width) {
-  struct sw_wayland w;
-  char err[256] = {0};
-  if (!sw_wayland_connect(&w, err, sizeof err)) {
-    fprintf(stderr, "omarchy-sweaters: %s\n", err);
-    return 1;
-  }
-  knit_apps_load();
-  knit_charts_load(NULL);
-  struct sigaction sa = { .sa_handler = on_signal };
-  sigaction(SIGINT, &sa, NULL);
-  sigaction(SIGTERM, &sa, NULL);
-
-  struct sw_tracker t = {0};
-  // The corner radius follows Hyprland's rounding; overlay.c reads it from
-  // the tracker each frame, so a config reload reaches it.
-  struct sw_scene_style style = { .band = width, .dim = g_knit_dim, .grey = g_knit_grey };
-  struct sw_overlay *o = sw_overlay_create(&w, &t, style);
-  if (!o) {
-    fprintf(stderr, "omarchy-sweaters: cannot create the overlay (no wl_shm?)\n");
-    sw_wayland_disconnect(&w);
-    return 1;
-  }
-  sw_tracker_init(&t, sw_overlay_listener(o));
-  struct sw_live_hooks hooks = sw_overlay_hooks(o);
-  int status = sw_live_run(&t, &g_stop, &hooks);
-  sw_overlay_destroy(o);
-  sw_tracker_free(&t);
-  knit_flush_cache();
-  sw_wayland_disconnect(&w);
-  return status;
-}
-
 static int track(void) {
   knit_apps_load();
   struct sigaction sa = { .sa_handler = on_signal };
@@ -164,7 +132,16 @@ static int track(void) {
 
 int main(int argc, char **argv) {
   bool do_probe = false, do_track = false;
-  float width = SW_DEFAULT_WIDTH;
+  float width = 0.f;   // 0 = take it from settings.conf
+
+  // A command word first: `omarchy-sweaters pause`, `app off kitty`...
+  if (argc > 1 && argv[1][0] != '-') {
+    int status = sw_cli_run(argc - 1, argv + 1);
+    if (status >= 0) return status;
+    fprintf(stderr, "omarchy-sweaters: unknown command '%s'\n\n", argv[1]);
+    usage(stderr);
+    return 2;
+  }
 
   for (int i = 1; i < argc; i++) {
     const char *a = argv[i];
@@ -201,5 +178,8 @@ int main(int argc, char **argv) {
 
   if (do_probe) return probe();
   if (do_track) return track();
-  return run(width);
+  struct sigaction sa = { .sa_handler = on_signal };
+  sigaction(SIGINT, &sa, NULL);
+  sigaction(SIGTERM, &sa, NULL);
+  return sw_daemon_run(width, &g_stop);
 }

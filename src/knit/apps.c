@@ -61,18 +61,21 @@ static const struct app_rule k_collection[] = {
 };
 
 static const char* k_default_conf =
-  "# Window Sweaters — per-app colourways\n"
+  "# Omarchy Sweaters — per-app colourways\n"
   "#\n"
   "# <app name> = #RRGGBB [chart]\n"
   "#\n"
-  "# The name is matched as a case-insensitive prefix of the app's process\n"
-  "# name, so \"Claude\" also covers \"Claude Helper\". The optional chart name\n"
-  "# is a built-in chart or any file in the charts folder, without .png.\n"
+  "# The name is matched as a case-insensitive prefix of the window's app name:\n"
+  "# its Wayland class, or for known apps the sweater name (\"Code\" for\n"
+  "# com.microsoft.VSCode, \"WhatsApp\" for the WhatsApp web app). Run\n"
+  "# `omarchy-sweaters --track` to see each window's name. The optional chart\n"
+  "# name is a built-in chart or any file in the charts folder, without .png.\n"
   "# Personal rules take priority over the built-in app collection.\n"
   "#\n"
-  "# Edit, then restart Window Sweaters to load your changes.\n"
+  "# Changes apply as soon as you save.\n"
   "\n"
-  "# 37 apps already have their own yarn and chart; see docs/COLLECTION.md.\n"
+  "# 37 apps already have their own yarn and chart; `omarchy-sweaters pattern`\n"
+  "# lists every chart.\n"
   "# Uncomment to customize:\n"
   "# Claude = #D58561 atelier-claude\n";
 

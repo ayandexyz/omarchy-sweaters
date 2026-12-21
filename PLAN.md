@@ -151,7 +151,10 @@ Changes made to the copied sources beyond includes:
 - `apps.c`: config path moved from
   `~/Library/Application Support/Knit Borders` to
   `$XDG_CONFIG_HOME/omarchy-sweaters` (falling back to
-  `~/.config/omarchy-sweaters`).
+  `~/.config/omarchy-sweaters`). In phase 5 the comment seeded into a new
+  `apps.conf` was rewritten for Linux: names are Wayland classes, changes
+  apply on save, and `omarchy-sweaters pattern` replaces the macOS
+  `docs/COLLECTION.md` link.
 
 `knit_current_width` is declared in `knit.h` and defined by the host program, as
 it is on macOS; the phase 2 preview CLI will supply it.
@@ -321,14 +324,47 @@ later-drawn band on top, so the shared edge shows one band, not two.
 
 ### Phase 5 — Config and control
 
-- [ ] `apps.conf` under the XDG config dir, seeded with defaults on first run
-- [ ] Charts directory for user PNG charts
-- [ ] Per-app on/off, keyed by Wayland `class`
-- [ ] Pause / resume
-- [ ] CLI control surface first; a control socket if the bar widget needs one
+- [x] `apps.conf` under the XDG config dir, seeded with defaults on first run
+- [x] Charts directory for user PNG charts
+- [x] Per-app on/off, keyed by Wayland `class`
+- [x] Pause / resume
+- [x] CLI control surface first; ~~a control socket if the bar widget needs
+      one~~ — no socket needed, see below
 
 **Gate:** config reloads without a restart; per-app toggles take effect
 immediately.
+
+**Gate passed.** A live probe (with permission; throwaway kitty on workspace
+9; the daemon and every command on a *temporary* config dir, so the user's
+was never read or written) ran `app off`, `app on`, `pause`, `resume`,
+`width 24`, an `apps.conf` edit and `pattern zigzag` against a running
+daemon, screenshotting 150 ms after each. Every change was on screen by then,
+measured as well as seen: the band's mean colour dropped to the wallpaper's
+when off or paused, came back on, turned red with the new `apps.conf` rule.
+`build/config-test` (in `make test`) covers parsing, atomic saves, the
+watcher on real inotify, every command and the instance lock.
+
+#### Design
+
+- **`settings.conf` is the control surface.** Commands rewrite it atomically
+  (temp file + rename) and the daemon watches the config folder with inotify,
+  applying `settings.conf`, `apps.conf` and `charts/*.png` the moment they are
+  saved. A hand edit and `omarchy-sweaters pause` therefore behave the same,
+  commands work whether or not the daemon runs, and there is no socket
+  protocol to keep in step. A bar widget can run the same commands.
+- **Settings** are the macOS menu's: on/paused, width, pattern (by-app, none
+  or one chart for all), inactive look (colour, dim, grey), and which apps
+  wear sweaters — a default plus exceptions, as upstream. Stitch size and
+  anchor are not exposed yet.
+- **Per-app toggles name the raw Wayland class**, case-insensitively, so
+  `chromium` and the WhatsApp web app (`chrome-web.whatsapp.com__-Default`)
+  are toggled separately. With no class, `app off` acts on the focused
+  window, which suits a keybinding.
+- **One daemon per user**, enforced by an flock in `$XDG_RUNTIME_DIR`; two
+  would each draw a full set of sweaters. `status` uses the same lock to say
+  whether the daemon is running.
+- Settings that fail to parse are skipped line by line, never fatal: a typo
+  must not hide every sweater.
 
 ### Phase 6 — Packaging and Omarchy integration
 
