@@ -2,6 +2,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <math.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -164,14 +165,90 @@ static void run_capture(char *const argv[], char *out, size_t cap, int timeout_m
   out[n] = '\0';
 }
 
+// WCAG relative luminance and contrast ratio.
+static double channel(uint32_t v) {
+  double c = v / 255.0;
+  return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
+}
+static double luminance(uint32_t c) {
+  return 0.2126 * channel((c >> 16) & 255) + 0.7152 * channel((c >> 8) & 255)
+       + 0.0722 * channel(c & 255);
+}
+static double ratio(uint32_t a, uint32_t b) {
+  double x = luminance(a) + 0.05, y = luminance(b) + 0.05;
+  return x > y ? x / y : y / x;
+}
+static uint32_t mix(uint32_t a, uint32_t b, double t) {
+  uint32_t out = 0xff000000u;
+  for (int shift = 0; shift <= 16; shift += 8) {
+    double v = ((a >> shift) & 255) * (1 - t) + ((b >> shift) & 255) * t;
+    out |= (uint32_t)lround(v) << shift;
+  }
+  return out;
+}
+
+uint32_t sw_theme_middle(const struct sw_bar_colours *c) {
+  uint32_t dark = luminance(c->text) < luminance(c->contrast) ? c->text : c->contrast;
+  uint32_t light = dark == c->text ? c->contrast : c->text;
+  double lo = 0, hi = 1;
+  for (int i = 0; i < 40; i++) {
+    double t = (lo + hi) / 2;
+    uint32_t f = mix(dark, light, t);
+    if (ratio(f, dark) < ratio(f, light)) lo = t; else hi = t;
+  }
+  return mix(dark, light, (lo + hi) / 2);
+}
+
+static char g_last_answer[96];
+
+const char *sw_theme_last_answer(void) { return g_last_answer; }
+
+uint32_t sw_theme_choose_yarn(const struct sw_bar_colours *c, const char *const *answers, int n) {
+  int given = 0;
+  bool agree = true;
+  const char *first = NULL;
+  for (int i = 0; i < n; i++) {
+    if (!answers[i] || !answers[i][0]) continue;
+    given++;
+    if (!first) first = answers[i];
+    else if (strcasecmp(first, answers[i]) != 0) agree = false;
+    if (!strcmp(answers[i], "mist")) agree = false;
+  }
+  if (!given) {
+    snprintf(g_last_answer, sizeof g_last_answer, "no sampler");
+    return c->background;
+  }
+  if (agree && given == n) {
+    snprintf(g_last_answer, sizeof g_last_answer, "agreed %s", first);
+    return sw_theme_yarn_for_answer(c, first);
+  }
+  int len = snprintf(g_last_answer, sizeof g_last_answer, "uncertain (");
+  for (int i = 0; i < n && len > 0 && (size_t)len < sizeof g_last_answer; i++)
+    len += snprintf(g_last_answer + len, sizeof g_last_answer - (size_t)len, "%s%s",
+                    i ? " " : "", answers[i] && answers[i][0] ? answers[i] : "-");
+  if (len > 0 && (size_t)len < sizeof g_last_answer - 1) strcat(g_last_answer, ")");
+  return sw_theme_middle(c);
+}
+
 uint32_t sw_theme_bar_yarn(const struct sw_bar_colours *c, const char *edge, int size) {
-  char text[8], contrast[8], px[16], answer[32];
+  char text[8], contrast[8], px[16];
   snprintf(text, sizeof text, "#%06x", c->text & 0xffffffu);
   snprintf(contrast, sizeof contrast, "#%06x", c->contrast & 0xffffffu);
   snprintf(px, sizeof px, "%d", size > 0 ? size : 24);
   const char *bin = getenv("SW_BAR_TEXT_COLOR");     // tests replace the sampler
-  char *const argv[] = { (char *)(bin && *bin ? bin : "omarchy-bar-text-color"),
-                         (char *)edge, px, text, contrast, NULL };
-  run_capture(argv, answer, sizeof answer, 2000);
-  return sw_theme_yarn_for_answer(c, answer);
+  bin = bin && *bin ? bin : "omarchy-bar-text-color";
+  // The whole strip, then its thirds, as --spans fractions along the bar.
+  static const char *const spans[] = { NULL, "0-0.34", "0.33-0.67", "0.66-1" };
+  enum { N = sizeof spans / sizeof *spans };
+  char answers[N][32];
+  const char *list[N];
+  for (int i = 0; i < N; i++) {
+    char *argv[] = { (char *)bin, (char *)edge, px, text, contrast,
+                     spans[i] ? "--spans" : NULL, (char *)spans[i], NULL };
+    run_capture(argv, answers[i], sizeof answers[i], 2000);
+    list[i] = answers[i];
+    // A missing or broken sampler will not answer the others either.
+    if (i == 0 && !answers[0][0]) return sw_theme_choose_yarn(c, list, 1);
+  }
+  return sw_theme_choose_yarn(c, list, N);
 }

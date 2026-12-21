@@ -136,8 +136,11 @@ omarchy-sweaters bar on zigzag      # ...in a pattern; `bar pattern none` for pl
 uninstalling, put the old background back. The yarn is chosen so the bar's
 text stays readable: a clear Omarchy bar picks light or dark text from the
 wallpaper under it, so the knit is the theme's dark bar colour under light
-text and its light text colour under dark text. A new theme or wallpaper is
-followed at once.
+text and its light text colour under dark text. Where the wallpaper changes
+along the bar and the text colour cannot be predicted, the knit takes a
+middle tone that either text colour stays readable on. A new theme or
+wallpaper is followed at once; each choice is logged
+(`journalctl --user -u omarchy-sweaters`).
 
 | File | What it holds |
 | --- | --- |

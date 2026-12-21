@@ -445,9 +445,18 @@ sampler (same arguments, a 2 s timeout, only while the bar is knitted) and
 knits in whichever colour the text is not; it asks again on a theme switch,
 a new wallpaper, or a moved bar. Without the sampler it keeps the dark yarn.
 
-One residual risk: the shell passes the sampler the spans of its widgets, the
-daemon cannot, so on a wallpaper that changes sharply along the bar the two
-could disagree.
+That still left one case unreadable of 119 theme/wallpaper pairs
+(solitude, `3-climb.jpg`): the bar samples only behind its widgets, the
+daemon cannot know where they are, and on a wallpaper that changes along the
+bar the two answers differed. **Hybrid rule:** the daemon also samples each
+third of the bar. If the whole strip and all thirds agree, the wallpaper is
+even and the bar's answer must match, so the knit takes the contrasting theme
+colour. If they differ, or say "mist", the knit takes a middle tone mixed from
+the two possible text colours, equally readable under either. Checked over
+all 119 pairs with four widget layouts each (476 cases): none below 2.5:1,
+and 98 of the 119 keep the theme yarn. An always-middle-tone yarn was
+previewed and rejected: everforest and catppuccin-latte only reach 2.7:1 and
+look washed out. Each yarn choice is logged to the journal.
 
 ### Phase 7 — Polish
 

@@ -283,13 +283,36 @@ static void test_bar_settings_and_theme(void) {
   assert(sw_theme_yarn_for_answer(&k, "") == 0xff2a2a37u);          // no sampler
   assert(sw_theme_yarn_for_answer(&k, NULL) == 0xff2a2a37u);
 
-  // The sampler itself, replaced by stubs: its answer, a failure, a hang.
+  // The middle tone keeps both possible text colours readable, equally.
+  uint32_t mid = sw_theme_middle(&k);
+  assert(mid != k.text && mid != k.contrast);
+  {
+    const char *agree[] = { "#1f1f28", "#1f1f28", "#1f1f28", "#1f1f28" };
+    const char *differ[] = { "#1f1f28", "#dcd7ba", "#1f1f28", "#1f1f28" };
+    const char *misty[] = { "mist", "mist", "mist", "mist" };
+    const char *partial[] = { "#1f1f28", "", "#1f1f28", "#1f1f28" };
+    const char *none[] = { "" };
+    assert(sw_theme_choose_yarn(&k, agree, 4) == 0xffdcd7bau);      // sure: theme yarn
+    assert(sw_theme_choose_yarn(&k, differ, 4) == mid);             // uneven wallpaper
+    assert(sw_theme_choose_yarn(&k, misty, 4) == mid);              // mist: unknowable
+    assert(sw_theme_choose_yarn(&k, partial, 4) == mid);            // a third failed
+    assert(sw_theme_choose_yarn(&k, none, 1) == 0xff2a2a37u);       // no sampler
+    assert(strstr(sw_theme_last_answer(), "no sampler"));
+  }
+
+  // The sampler itself, replaced by stubs: agreement, disagreement by span,
+  // a failure, a hang, a missing program.
   char stub[512];
   snprintf(stub, sizeof stub, "%s/sampler", g_home);
   write_file(stub, "#!/bin/sh\n[ \"$1 $2 $3 $4\" = 'top 24 #dcd7ba #1f1f28' ] && echo '#1f1f28'\n");
   assert(chmod(stub, 0755) == 0);
   setenv("SW_BAR_TEXT_COLOR", stub, 1);
   assert(sw_theme_bar_yarn(&k, "top", 24) == 0xffdcd7bau);
+  assert(strstr(sw_theme_last_answer(), "agreed #1f1f28"));
+  // argv: edge px text contrast --spans SPAN, so the span is $6.
+  write_file(stub, "#!/bin/sh\n[ \"$6\" = 0.66-1 ] && echo '#dcd7ba' || echo '#1f1f28'\n");
+  assert(sw_theme_bar_yarn(&k, "top", 24) == mid);                  // right third differs
+  assert(strstr(sw_theme_last_answer(), "uncertain"));
   write_file(stub, "#!/bin/sh\necho '#1f1f28'\nexit 3\n");
   assert(sw_theme_bar_yarn(&k, "top", 24) == 0xff2a2a37u);         // failed: dark yarn
   write_file(stub, "#!/bin/sh\nexec sleep 30\n");
@@ -301,7 +324,7 @@ static void test_bar_settings_and_theme(void) {
   setenv("SW_BAR_TEXT_COLOR", "/nonexistent/sampler", 1);
   assert(sw_theme_bar_yarn(&k, "top", 24) == 0xff2a2a37u);         // missing
   unsetenv("SW_BAR_TEXT_COLOR");
-  puts("PASS: bar settings round trip; the yarn contrasts with the bar's text; sampler failures fall back");
+  puts("PASS: bar settings round trip; yarn contrasts with sure text, middle tone when unsure; failures fall back");
 }
 
 // `bar on` makes the Omarchy bar transparent and remembers its background

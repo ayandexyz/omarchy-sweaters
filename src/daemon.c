@@ -88,6 +88,13 @@ static void choose_yarn(struct daemon *d) {
   }
   d->bar_yarn = sw_theme_bar_yarn(&d->colours, edge, size);
   d->yarn_known = true;
+  // One line per choice (theme, wallpaper or bar change), so a bar whose text
+  // went unreadable can be traced in `journalctl --user -u omarchy-sweaters`.
+  const char *answer = sw_theme_last_answer();
+  fprintf(stderr, "omarchy-sweaters: bar yarn #%06x: sampler %s (theme text #%06x, "
+                  "contrast #%06x), %s bar %dpx\n",
+          d->bar_yarn & 0xffffffu, answer, d->colours.text & 0xffffffu,
+          d->colours.contrast & 0xffffffu, edge, size);
 }
 
 static bool wants(void *ctx, const struct sw_window *w) {
