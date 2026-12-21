@@ -6,10 +6,12 @@ A Linux/Wayland port of [Window Sweaters](https://github.com/saragordic/window-s
 for macOS. Same procedural knit renderer, same 37 hand-picked colourways, same
 chart format — running on Omarchy instead of Apple Silicon.
 
-**Status: phase 0 (scaffold) complete.** The daemon connects to Wayland and
-binds layer-shell; there is no renderer yet. See [PLAN.md](PLAN.md) for the
-phase-by-phase port plan and [docs/DESIGN.md](docs/DESIGN.md) for the design
-record.
+**Status: phase 1 (portable renderer core) complete.** The renderer builds and
+links on Linux with no macOS dependencies; the daemon still only connects to
+Wayland and binds layer-shell. See [PLAN.md](PLAN.md) for the phase-by-phase
+port plan, [docs/DESIGN.md](docs/DESIGN.md) for the design record, and
+[docs/PORTING.md](docs/PORTING.md) for how the CoreGraphics surface was ported
+to cairo.
 
 ## Why a port is needed
 
@@ -30,9 +32,14 @@ rules and the chart format.
 
 | File | Lines | Fate |
 | --- | --- | --- |
-| `src/knit.c` | 792 | Ported: CoreGraphics → cairo, tile cache kept |
-| `src/chart.c` | 390 | Ported: ImageIO → libpng |
-| `src/apps.c` | 212 | Ported as-is (already pure C) |
+| `src/knit/knit.c` | 792 | Copied nearly verbatim; CoreGraphics surface provided by cairo |
+| `src/knit/chart.c` | 390 | Copied; ImageIO PNG loading replaced with libpng |
+| `src/knit/apps.c` | 212 | Copied; config path moved to XDG |
+
+The renderer still calls `CGContext*`, `CGPath*` and `CGImage*` — those are
+implemented on cairo by `src/gfx/sw_cg.{c,h}` rather than rewritten away, so
+`knit.c` stays byte-comparable to upstream. [docs/PORTING.md](docs/PORTING.md)
+explains why, and documents the four places the two libraries genuinely differ.
 
 ## What is rebuilt
 
@@ -55,6 +62,7 @@ system protocol packages.
 ```sh
 make check-deps          # confirm the toolchain and libraries are present
 make                    # build build/omarchy-sweaters
+make core               # build only build/libsweater-core.a (the renderer)
 make EXTRA_CFLAGS=-Werror   # strict build
 make clean
 ```
@@ -65,7 +73,7 @@ Current binary:
 ./build/omarchy-sweaters --probe    # connect, report compositor globals, exit
 ```
 
-`make preview`, `make test` and `make bench` arrive with phases 1–2.
+`make preview`, `make test` and `make bench` arrive with phase 2.
 
 ## Licence
 

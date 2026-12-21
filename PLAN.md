@@ -97,21 +97,53 @@ Two fixes found while verifying the gate:
 
 Make the visual core build on Linux with no macOS headers.
 
-- [ ] Copy `knit.c`, `chart.c`, `apps.c` and their headers from the macOS repo
-- [ ] Replace the CoreGraphics surface in `knit.c` (158 `CG*` calls) with cairo:
+- [x] Copy `knit.c`, `chart.c`, `apps.c` and their headers from the macOS repo
+      into `src/knit/`
+- [x] Replace the CoreGraphics surface in `knit.c` (158 `CG*` calls) with cairo:
       paths, EO clipping, transforms, bitmap tile cache
-- [ ] **Keep the tile-cache design.** The macOS renderer tiles a seamless stitch
+- [x] **Keep the tile-cache design.** The macOS renderer tiles a seamless stitch
       tile into the band because stroking stitches directly costs ~1.5 s for a
       full-screen window. A cairo port that strokes directly will be too slow.
-- [ ] Replace ImageIO PNG loading in `chart.c` with libpng
-- [ ] Isolate the platform surface behind a small internal header so a future
+- [x] Replace ImageIO PNG loading in `chart.c` with libpng
+- [x] Isolate the platform surface behind a small internal header so a future
       plugin backend can share the renderer
-- [ ] Keep `apps.c` unchanged where possible — it is already pure C
-- [ ] Preserve the config model: `apps.conf` rules, charts directory, chart PNG
+- [x] Keep `apps.c` unchanged where possible — it is already pure C
+- [x] Preserve the config model: `apps.conf` rules, charts directory, chart PNG
       format (transparent = window yarn, opaque = contrast yarn)
 
-**Gate:** renderer compiles and links on Linux with no CoreGraphics, AppKit or
-SkyLight anywhere in the dependency graph.
+**Gate passed.** `make EXTRA_CFLAGS=-Werror` builds clean from scratch, and the
+renderer links on Linux with no macOS frameworks in the dependency graph:
+`nm -u build/libsweater-core.a` shows only cairo, libpng, pthreads and libc, and
+`ldd build/omarchy-sweaters` pulls in no Apple libraries.
+
+#### How the port was done
+
+`src/knit/*.c` are near-verbatim copies of the macOS sources. Rather than
+rewriting 158 `CG*` call sites against cairo — where any mistake shows up as
+"the knit looks slightly off" rather than as a compile error — the CoreGraphics
+surface is implemented on cairo behind `src/gfx/sw_cg.{c,h}`. `knit.c` therefore
+stays byte-comparable to upstream, so `diff` against the macOS source remains
+meaningful and future upstream fixes can be re-applied.
+
+`docs/PORTING.md` records the mapping and the four places the two libraries
+genuinely differ (y-up bitmaps and the height-field lighting that depends on
+them, grey contexts backed by A8 alpha, cairo's 4-byte stride padding, and
+`DrawTiledImage` filling the clip's bounding box).
+
+Changes made to the copied sources beyond includes:
+
+- `knit.c`: added `<stdlib.h>`; split two one-line `if` pairs that tripped
+  `-Wmisleading-indentation`; marked the already-dead `knit_stroke_color` as
+  unused. No logic changes.
+- `chart.c`: `load_one` rewritten on libpng (see `png_read`); the explicit row
+  flip is gone because libpng hands back rows top-down.
+- `apps.c`: config path moved from
+  `~/Library/Application Support/Knit Borders` to
+  `$XDG_CONFIG_HOME/omarchy-sweaters` (falling back to
+  `~/.config/omarchy-sweaters`).
+
+`knit_current_width` is declared in `knit.h` and defined by the host program, as
+it is on macOS; the phase 2 preview CLI will supply it.
 
 ### Phase 2 — Offline preview harness
 
@@ -125,6 +157,9 @@ A CLI that renders sweater frames to PNG with no compositor running.
 **Gate:** output visually matches `docs/collection/*.png` from the macOS repo
 for the same colourways. This is the real proof of the port. If it does not
 match, iterate here — it is cheap, and no compositor work has been wasted.
+
+The renderer is already built as `build/libsweater-core.a` (`make core`), so the
+preview CLI links it without recompiling.
 
 ### Phase 3 — Window tracking
 

@@ -48,23 +48,39 @@ PNG_LIBS       := $(shell $(PKG_CFG) --libs libpng)
 # Use EXTRA_CFLAGS for additions, e.g. make EXTRA_CFLAGS=-Werror.
 CFLAGS       ?= -O2 -g
 EXTRA_CFLAGS ?=
-ALL_CFLAGS   := $(CFLAGS) $(EXTRA_CFLAGS) -std=c99 -Wall -Wextra -Isrc -I$(BUILD)
+ALL_CFLAGS   := $(CFLAGS) $(EXTRA_CFLAGS) -std=c99 -D_GNU_SOURCE -Wall -Wextra \
+                -Isrc -I$(BUILD)
 ALL_CFLAGS   += $(WAYLAND_CFLAGS) $(CAIRO_CFLAGS) $(PNG_CFLAGS)
 LDLIBS       += $(WAYLAND_LIBS) $(CAIRO_LIBS) $(PNG_LIBS)
+
+# The renderer core: platform-neutral, no compositor, no window system. It is
+# built as a static archive so both the daemon and the phase 2 preview CLI can
+# link it without recompiling, and so `nm` can prove it references no macOS
+# symbols.
+GFX_SRC  := src/gfx/sw_cg.c
+KNIT_SRC := src/knit/knit.c src/knit/chart.c src/knit/apps.c
+CORE_OBJ := $(GFX_SRC:src/%.c=$(BUILD)/%.o) $(KNIT_SRC:src/%.c=$(BUILD)/%.o)
+CORE_LIB := $(BUILD)/libsweater-core.a
 
 DAEMON_SRC := src/main.c src/wayland.c
 DAEMON_OBJ := $(DAEMON_SRC:src/%.c=$(BUILD)/%.o)
 
-.PHONY: all clean check-deps
+.PHONY: all clean check-deps core
 .DEFAULT_GOAL := all
 
 all: $(BIN)
 
-$(BIN): $(DAEMON_OBJ) $(PROTO_SRC)
-	$(CC) $(ALL_CFLAGS) -o $@ $(DAEMON_OBJ) $(PROTO_SRC) $(LDFLAGS) $(LDLIBS)
+core: $(CORE_LIB)
+
+$(CORE_LIB): $(CORE_OBJ)
+	@mkdir -p $(BUILD)
+	$(AR) rcs $@ $^
+
+$(BIN): $(DAEMON_OBJ) $(CORE_LIB) $(PROTO_SRC)
+	$(CC) $(ALL_CFLAGS) -o $@ $(DAEMON_OBJ) $(PROTO_SRC) $(CORE_LIB) $(LDFLAGS) $(LDLIBS)
 
 $(BUILD)/%.o: src/%.c $(PROTO_HDR)
-	@mkdir -p $(BUILD)
+	@mkdir -p $(dir $@)
 	$(CC) $(ALL_CFLAGS) -c $< -o $@
 
 clean:
