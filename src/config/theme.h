@@ -25,6 +25,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <sys/types.h>
 
 // $XDG_STATE_HOME/omarchy/current (default ~/.local/state/omarchy/current).
 const char *sw_theme_current_dir(void);
@@ -87,10 +88,34 @@ uint32_t sw_theme_middle(const struct sw_bar_colours *c);
 uint32_t sw_theme_choose_yarn(const struct sw_bar_colours *c, const char *const *answers, int n);
 
 // Asks `omarchy-bar-text-color` about a bar on `edge` ("top", "bottom",
-// "left", "right") that is `size` px across: the whole strip, then each third.
-// Each run is killed after two seconds.
+// "left", "right") that is `size` px across: the whole strip and each third.
+// The sampler gets this long: more than the 5 s it gives
+// ImageMagick, since only a background job waits for it. Tests shorten it.
+extern int sw_theme_sampler_timeout_ms;
 uint32_t sw_theme_bar_yarn(const struct sw_bar_colours *c, const char *edge, int size);
 
 // How the last choice went, for the log: "agreed #rrggbb", "uncertain (...)",
 // or "no sampler".
 const char *sw_theme_last_answer(void);
+
+// ---- without waiting -----------------------------------------------------------
+//
+// sw_theme_bar_yarn decodes the wallpaper: about a second for a large one,
+// and every sweater would stand still meanwhile. A job runs it in a child at
+// low priority; poll `fd`, then call sw_yarn_job_finish.
+struct sw_yarn_job {
+  pid_t pid;   // 0 = not running
+  int fd;      // readable when done; -1 = not running, which poll() skips
+};
+
+#define SW_YARN_JOB_NONE ((struct sw_yarn_job){ .pid = 0, .fd = -1 })
+
+// Starts a job, dropping one still running: its question is out of date.
+bool sw_yarn_job_start(struct sw_yarn_job *j, const struct sw_bar_colours *c,
+                       const char *edge, int size);
+
+// The answer of a job whose fd is readable, also for sw_theme_last_answer.
+// False, leaving `yarn` alone, if the child died without one.
+bool sw_yarn_job_finish(struct sw_yarn_job *j, uint32_t *yarn);
+
+void sw_yarn_job_cancel(struct sw_yarn_job *j);

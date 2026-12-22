@@ -458,6 +458,13 @@ and 98 of the 119 keep the theme yarn. An always-middle-tone yarn was
 previewed and rejected: everforest and catppuccin-latte only reach 2.7:1 and
 look washed out. Each yarn choice is logged to the journal.
 
+**Found live (2026-12-22):** sweaters stood still for seconds after a theme
+or wallpaper change, staying behind on a workspace switch. The sampler ran
+inside the main loop, four times, each decoding the whole wallpaper (0.8 s for
+a 5120x3414 one). It now runs once, with all thirds in one call (same answer on
+all 102 installed wallpapers), in a low-priority child that a newer change
+replaces; the bar takes the new yarn when the answer arrives.
+
 ### Phase 7 — Polish
 
 - [ ] Dimmed and greyed look for unfocused windows

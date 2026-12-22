@@ -5,6 +5,8 @@
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
+#include <sys/wait.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -346,18 +348,37 @@ static void test_bar_settings_and_theme(void) {
   setenv("SW_BAR_TEXT_COLOR", stub, 1);
   assert(sw_theme_bar_yarn(&k, "top", 24) == 0xffdcd7bau);
   assert(strstr(sw_theme_last_answer(), "agreed #1f1f28"));
-  // argv: edge px text contrast --spans SPAN, so the span is $6.
-  write_file(stub, "#!/bin/sh\n[ \"$6\" = 0.66-1 ] && echo '#dcd7ba' || echo '#1f1f28'\n");
-  assert(sw_theme_bar_yarn(&k, "top", 24) == mid);                  // right third differs
+  // argv: edge px text contrast --spans SPANS: every third, in one run.
+  write_file(stub, "#!/bin/sh\n[ \"$6\" = 0-0.34,0.33-0.67,0.66-1 ] && echo mist || echo '#1f1f28'\n");
+  assert(sw_theme_bar_yarn(&k, "top", 24) == mid);                  // a busy patch somewhere
   assert(strstr(sw_theme_last_answer(), "uncertain"));
   write_file(stub, "#!/bin/sh\necho '#1f1f28'\nexit 3\n");
   assert(sw_theme_bar_yarn(&k, "top", 24) == 0xff2a2a37u);         // failed: dark yarn
   write_file(stub, "#!/bin/sh\nexec sleep 30\n");
+  sw_theme_sampler_timeout_ms = 1000;
   struct timespec t0, t1;
   clock_gettime(CLOCK_MONOTONIC, &t0);
   assert(sw_theme_bar_yarn(&k, "top", 24) == 0xff2a2a37u);         // hung: killed
   clock_gettime(CLOCK_MONOTONIC, &t1);
   assert(t1.tv_sec - t0.tv_sec < 4);
+
+  // As a job: starting never waits for the sampler, a newer question drops the
+  // older one, and the answer arrives through the fd.
+  struct sw_yarn_job job = SW_YARN_JOB_NONE;
+  uint32_t yarn = 0;
+  clock_gettime(CLOCK_MONOTONIC, &t0);
+  assert(sw_yarn_job_start(&job, &k, "top", 24));                  // hangs
+  write_file(stub, "#!/bin/sh\necho '#1f1f28'\n");
+  assert(sw_yarn_job_start(&job, &k, "top", 24));                  // replaces it
+  clock_gettime(CLOCK_MONOTONIC, &t1);
+  assert((t1.tv_sec - t0.tv_sec) * 1000 + (t1.tv_nsec - t0.tv_nsec) / 1000000 < 500);
+  struct pollfd ready = { .fd = job.fd, .events = POLLIN };
+  assert(poll(&ready, 1, 5000) == 1);
+  assert(sw_yarn_job_finish(&job, &yarn) && yarn == 0xffdcd7bau);
+  assert(strstr(sw_theme_last_answer(), "agreed #1f1f28"));
+  assert(job.fd == -1 && !job.pid && !sw_yarn_job_finish(&job, &yarn));
+  assert(waitpid(-1, NULL, WNOHANG) < 0);                          // no zombies
+
   setenv("SW_BAR_TEXT_COLOR", "/nonexistent/sampler", 1);
   assert(sw_theme_bar_yarn(&k, "top", 24) == 0xff2a2a37u);         // missing
   unsetenv("SW_BAR_TEXT_COLOR");

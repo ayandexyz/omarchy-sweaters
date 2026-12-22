@@ -2,6 +2,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <math.h>
 #include <poll.h>
 #include <signal.h>
@@ -10,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -299,6 +301,8 @@ uint32_t sw_theme_choose_yarn(const struct sw_bar_colours *c, const char *const 
   return sw_theme_middle(c);
 }
 
+int sw_theme_sampler_timeout_ms = 8000;
+
 uint32_t sw_theme_bar_yarn(const struct sw_bar_colours *c, const char *edge, int size) {
   char text[8], contrast[8], px[16];
   snprintf(text, sizeof text, "#%06x", c->text & 0xffffffu);
@@ -306,18 +310,76 @@ uint32_t sw_theme_bar_yarn(const struct sw_bar_colours *c, const char *edge, int
   snprintf(px, sizeof px, "%d", size > 0 ? size : 24);
   const char *bin = getenv("SW_BAR_TEXT_COLOR");     // tests replace the sampler
   bin = bin && *bin ? bin : "omarchy-bar-text-color";
-  // The whole strip, then its thirds, as --spans fractions along the bar.
-  static const char *const spans[] = { NULL, "0-0.34", "0.33-0.67", "0.66-1" };
-  enum { N = sizeof spans / sizeof *spans };
-  char answers[N][32];
-  const char *list[N];
-  for (int i = 0; i < N; i++) {
-    char *argv[] = { (char *)bin, (char *)edge, px, text, contrast,
-                     spans[i] ? "--spans" : NULL, (char *)spans[i], NULL };
-    run_capture(argv, answers[i], sizeof answers[i], 2000);
-    list[i] = answers[i];
-    // A missing or broken sampler will not answer the others either.
-    if (i == 0 && !answers[0][0]) return sw_theme_choose_yarn(c, list, 1);
+  // The whole strip, and its thirds searched for busy patches, in one run:
+  // each run decodes the whole wallpaper. The sampler picks one colour for the
+  // strip and says "mist" for a patch in any span, so asking about each third
+  // separately, as this once did, learns nothing more.
+  char *argv[] = { (char *)bin, (char *)edge, px, text, contrast,
+                   "--spans", "0-0.34,0.33-0.67,0.66-1", NULL };
+  char answer[32];
+  run_capture(argv, answer, sizeof answer, sw_theme_sampler_timeout_ms);
+  const char *list[] = { answer };
+  return sw_theme_choose_yarn(c, list, 1);
+}
+
+// ---- without waiting -----------------------------------------------------------
+
+struct yarn_answer {   // well under PIPE_BUF: written and read whole
+  uint32_t yarn;
+  char text[sizeof g_last_answer];
+};
+
+static void job_end(struct sw_yarn_job *j) {
+  close(j->fd);
+  while (waitpid(j->pid, NULL, 0) < 0 && errno == EINTR) {}
+  *j = SW_YARN_JOB_NONE;
+}
+
+void sw_yarn_job_cancel(struct sw_yarn_job *j) {
+  if (!j->pid) return;
+  kill(j->pid, SIGKILL);   // a sampler it started ends by itself, unread
+  job_end(j);
+}
+
+bool sw_yarn_job_start(struct sw_yarn_job *j, const struct sw_bar_colours *c,
+                       const char *edge, int size) {
+  sw_yarn_job_cancel(j);
+  int fds[2];
+  if (pipe2(fds, O_CLOEXEC) < 0) return false;
+  pid_t pid = fork();
+  if (pid < 0) {
+    close(fds[0]);
+    close(fds[1]);
+    return false;
   }
-  return sw_theme_choose_yarn(c, list, N);
+  if (pid == 0) {
+    // Keep only the pipe: not the Wayland socket, nor the instance lock,
+    // which would outlive a daemon that is being restarted.
+    int out = fds[1];
+    if (out != 3) dup2(out, 3);
+    closefrom(4);
+    fcntl(3, F_SETFD, FD_CLOEXEC);
+    setpriority(PRIO_PROCESS, 0, 10);
+    // A theme switch comes as several events: let the last one win before
+    // decoding a wallpaper for any of them.
+    nanosleep(&(struct timespec){ .tv_nsec = 250 * 1000000L }, NULL);
+    struct yarn_answer a = { .yarn = sw_theme_bar_yarn(c, edge, size) };
+    memcpy(a.text, g_last_answer, sizeof a.text);
+    _exit(write(3, &a, sizeof a) == (ssize_t)sizeof a ? 0 : 1);
+  }
+  close(fds[1]);
+  *j = (struct sw_yarn_job){ .pid = pid, .fd = fds[0] };
+  return true;
+}
+
+bool sw_yarn_job_finish(struct sw_yarn_job *j, uint32_t *yarn) {
+  if (!j->pid) return false;
+  struct yarn_answer a;
+  ssize_t n;
+  while ((n = read(j->fd, &a, sizeof a)) < 0 && errno == EINTR) {}
+  job_end(j);
+  if (n != (ssize_t)sizeof a) return false;
+  *yarn = a.yarn;
+  memcpy(g_last_answer, a.text, sizeof g_last_answer);
+  return true;
 }

@@ -62,13 +62,18 @@ struct daemon {
   const struct sw_tracker *tracker;
   struct sw_bar_colours colours;   // the theme's bar colours
   uint32_t bar_yarn;               // the one that contrasts with the bar's text
-  bool yarn_known;
+  bool yarn_known;                 // chosen, or being chosen by yarn_job
+  struct sw_yarn_job yarn_job;
+  struct sw_live_source *yarn_source;
+  const char *yarn_edge;
+  int yarn_size;
   struct sw_bar yarn_bar;          // the bar the yarn was chosen for
 };
 
 // Ask which yarn keeps the bar's text readable (see config/theme.h). Only
 // while the bar is knitted: the sampler runs ImageMagick, and a user who never
-// knits the bar should never pay for it.
+// knits the bar should never pay for it. The answer comes later, through
+// yarn_ready; until then the bar keeps the yarn it has.
 static void choose_yarn(struct daemon *d) {
   const struct sw_bar *b = d->tracker->bar_count ? &d->tracker->bars[0] : NULL;
   const char *edge = "top";
@@ -86,15 +91,23 @@ static void choose_yarn(struct daemon *d) {
     }
     d->yarn_bar = *b;
   }
-  d->bar_yarn = sw_theme_bar_yarn(&d->colours, edge, size);
+  d->yarn_edge = edge;
+  d->yarn_size = size;
   d->yarn_known = true;
+  if (!sw_yarn_job_start(&d->yarn_job, &d->colours, edge, size)) {
+    fprintf(stderr, "omarchy-sweaters: cannot sample the wallpaper: %s\n", strerror(errno));
+    d->bar_yarn = d->colours.background;
+  }
+}
+
+static void log_yarn(const struct daemon *d) {
   // One line per choice (theme, wallpaper or bar change), so a bar whose text
   // went unreadable can be traced in `journalctl --user -u omarchy-sweaters`.
   const char *answer = sw_theme_last_answer();
   fprintf(stderr, "omarchy-sweaters: bar yarn #%06x: sampler %s (theme text #%06x, "
                   "contrast #%06x), %s bar %dpx\n",
           d->bar_yarn & 0xffffffu, answer, d->colours.text & 0xffffffu,
-          d->colours.contrast & 0xffffffu, edge, size);
+          d->colours.contrast & 0xffffffu, d->yarn_edge, d->yarn_size);
 }
 
 static bool wants(void *ctx, const struct sw_window *w) {
@@ -184,6 +197,14 @@ static bool watch_readable(void *ctx) {
   return true;
 }
 
+static bool yarn_ready(void *ctx) {
+  struct daemon *d = ctx;
+  if (sw_yarn_job_finish(&d->yarn_job, &d->bar_yarn)) log_yarn(d);
+  else d->bar_yarn = d->colours.background;
+  apply_bar(d);
+  return true;
+}
+
 static bool before_wait(void *ctx) {
   struct daemon *d = ctx;
   // The bar moved, resized or came back: the sampler's strip moved with it.
@@ -193,6 +214,7 @@ static bool before_wait(void *ctx) {
     d->yarn_known = false;
     apply_bar(d);
   }
+  d->yarn_source->fd = d->yarn_job.fd;   // -1 while no job runs
   return d->overlay_hooks.before_wait(d->overlay_hooks.ctx);
 }
 
@@ -215,8 +237,9 @@ int sw_daemon_run(float width, volatile sig_atomic_t *stop) {
   }
 
   struct sw_tracker t = {0};
-  struct daemon d = { .width_override = width, .tracker = &t };
+  struct daemon d = { .width_override = width, .tracker = &t, .yarn_job = SW_YARN_JOB_NONE };
   sw_theme_bar(&d.colours);
+  d.bar_yarn = d.colours.background;      // until the sampler has answered
   sw_settings_init(&d.settings);
   sw_settings_load(&d.settings);
   knit_apps_load();                       // seeds apps.conf on first run
@@ -244,10 +267,13 @@ int sw_daemon_run(float width, volatile sig_atomic_t *stop) {
   struct sw_live_hooks hooks = d.overlay_hooks;
   if (d.watch.fd >= 0)
     hooks.sources[hooks.source_count++] = (struct sw_live_source){ d.watch.fd, &d, watch_readable };
+  d.yarn_source = &hooks.sources[hooks.source_count++];
+  *d.yarn_source = (struct sw_live_source){ -1, &d, yarn_ready };
   hooks.ctx = &d;
   hooks.before_wait = before_wait;
 
   int status = sw_live_run(&t, stop, &hooks);
+  sw_yarn_job_cancel(&d.yarn_job);
 
   sw_overlay_destroy(d.overlay);
   sw_tracker_free(&t);
