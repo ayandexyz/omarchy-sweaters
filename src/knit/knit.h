@@ -76,6 +76,12 @@ uint32_t knit_color_for_app(const char* app);
 #define KNIT_CREAM 0xfff6f0deu
 uint32_t knit_zigzag_contrast(uint32_t base);
 
+/// Not upstream: when set, picks the yarn actually knitted for a built-in
+/// chart's contrast colour over `base`. Used to knit in the Omarchy theme's
+/// colours. The user's own charts are always knitted as drawn. Flush the
+/// cache after changing it.
+extern uint32_t (*g_knit_contrast)(uint32_t yarn, uint32_t base);
+
 /// Draw a knitted band in the ring between `win` (the window rect, in border
 /// window coordinates) and that rect grown by `band`.
 ///

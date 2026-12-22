@@ -9,6 +9,7 @@
 //   enabled  = yes            # no = paused: nothing drawn, nothing lost
 //   width    = 12             # band width, logical px (2..64)
 //   pattern  = by-app         # by-app | none | any chart name
+//   colours  = theme          # theme (the Omarchy theme's) | app (the originals)
 //   inactive = colour         # colour | dim | grey, for unfocused windows
 //   apps     = on             # the default for every app...
 //   off      = kitty          # ...except these Wayland classes
@@ -38,6 +39,7 @@ struct sw_settings {
   bool enabled;
   float width;
   char pattern[64];
+  bool theme_colours;           // knit in the Omarchy theme's palette
   enum sw_inactive inactive;
   bool apps_on;                 // default for apps with no exception
   bool bar;                     // knit the Omarchy bar's background

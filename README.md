@@ -150,11 +150,19 @@ omarchy-sweaters apps on            # every app, clearing exceptions
 omarchy-sweaters width 14           # band width (macOS presets: 6 8 12 14 18 28)
 omarchy-sweaters pattern            # list patterns; `pattern zigzag` for all apps,
                                     # `pattern by-app` for each app's own
+omarchy-sweaters colours app        # each app's original colours; `colours theme`
+                                    # (the default) knits in the Omarchy theme's
 omarchy-sweaters inactive dim       # unfocused windows: colour, dim or grey
 omarchy-sweaters bar on             # knit the Omarchy bar too; `bar off` to stop
 omarchy-sweaters bar on zigzag      # ...in its own pattern; `bar pattern none` for plain,
                                     # `bar pattern same` (the default) to follow `pattern`
 ```
+
+**Theme colours.** Each app's yarn, and the pattern's, is swapped for its
+closest relative in the current theme's `colors.toml`: a red app takes the
+theme's red, so apps stay distinct within the theme's own palette. Switching
+theme re-knits everything at once. Colours you set in `apps.conf` and your own
+chart PNGs are kept exactly as written.
 
 **The knitted bar.** `bar on` makes the bar's own background transparent
 (`omarchy bar background none`) and knits fabric underneath it; `bar off`, and

@@ -24,6 +24,7 @@ BarWidget {
   property bool knitting: true
   property string widthValue: "12"
   property string patternValue: "by-app"
+  property string coloursValue: "theme"
   property string inactiveValue: "colour"
   property bool barKnitted: false
 
@@ -43,6 +44,7 @@ BarWidget {
   // command after matching one of these, never from a file or another process.
   readonly property var widths: ["6", "8", "12", "14", "18", "28"]
   readonly property var patterns: ["by-app", "zigzag", "none"]
+  readonly property var colourSources: ["theme", "app"]
   readonly property var looks: ["colour", "dim", "grey"]
 
   Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
@@ -54,7 +56,7 @@ BarWidget {
   // settings.conf is `key = value` with # comments; missing keys keep the
   // daemon's defaults, so start from those on every read.
   function readSettings(text) {
-    let knitting = true, width = "12", pattern = "by-app", look = "colour", bar = false
+    let knitting = true, width = "12", pattern = "by-app", colours = "theme", look = "colour", bar = false
     for (const raw of String(text || "").split("\n")) {
       const line = raw.replace(/#.*/, "").trim()
       const eq = line.indexOf("=")
@@ -64,12 +66,14 @@ BarWidget {
       if (key === "enabled") knitting = !/^(no|false|off|0)$/i.test(value)
       else if (key === "width" && isFinite(Number(value))) width = String(Number(value))
       else if (key === "pattern") pattern = value
+      else if (key === "colours" || key === "colors") colours = value.toLowerCase()
       else if (key === "inactive") look = value.toLowerCase().replace("gray", "grey").replace("color", "colour")
       else if (key === "bar") bar = /^(yes|true|on|1)$/i.test(value)
     }
     root.knitting = knitting
     root.widthValue = width
     root.patternValue = pattern
+    root.coloursValue = colours
     root.inactiveValue = look
     root.barKnitted = bar
   }
@@ -261,6 +265,20 @@ BarWidget {
         value: root.patternValue
         foreground: Commons.Color.popups.text
         onChanged: function(v) { if (root.patterns.indexOf(v) >= 0) root.sweaters("pattern " + v) }
+      }
+
+      PanelSectionHeader {
+        text: strings.t("colours")
+        foreground: Commons.Color.popups.text
+      }
+      ButtonGroup {
+        options: [
+          { value: "theme", label: strings.t("colours.theme") },
+          { value: "app", label: strings.t("colours.app") }
+        ]
+        value: root.coloursValue
+        foreground: Commons.Color.popups.text
+        onChanged: function(v) { if (root.colourSources.indexOf(v) >= 0) root.sweaters("colours " + v) }
       }
 
       PanelSectionHeader {

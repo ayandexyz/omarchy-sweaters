@@ -17,6 +17,7 @@ void sw_settings_init(struct sw_settings *s) {
   s->enabled = true;
   s->width = 12.f;
   snprintf(s->pattern, sizeof s->pattern, "by-app");
+  s->theme_colours = true;
   s->inactive = SW_INACTIVE_COLOUR;
   s->apps_on = true;
   snprintf(s->bar_pattern, sizeof s->bar_pattern, "same");
@@ -132,6 +133,10 @@ static bool apply_line(struct sw_settings *s, char *line) {
   } else if (!strcasecmp(key, "pattern")) {
     if (strlen(value) >= sizeof s->pattern || strpbrk(value, " \t")) return false;
     snprintf(s->pattern, sizeof s->pattern, "%s", value);
+  } else if (!strcasecmp(key, "colours") || !strcasecmp(key, "colors")) {
+    if (!strcasecmp(value, "theme")) s->theme_colours = true;
+    else if (!strcasecmp(value, "app")) s->theme_colours = false;
+    else return false;
   } else if (!strcasecmp(key, "inactive")) {
     if (!strcasecmp(value, "colour") || !strcasecmp(value, "color")) s->inactive = SW_INACTIVE_COLOUR;
     else if (!strcasecmp(value, "dim")) s->inactive = SW_INACTIVE_DIM;
@@ -202,6 +207,9 @@ char *sw_settings_format(const struct sw_settings *s) {
       "# by-app (each app's own sweater), none (plain knit), or one chart for\n"
       "# every app: `omarchy-sweaters pattern` lists them.\n"
       "pattern = %s\n"
+      "# theme (yarns from the Omarchy theme, following every switch) or app (each\n"
+      "# app's original colours). Colours you set in apps.conf are always kept.\n"
+      "colours = %s\n"
       "# Unfocused windows: colour, dim or grey.\n"
       "inactive = %s\n"
       "\n"
@@ -217,6 +225,7 @@ char *sw_settings_format(const struct sw_settings *s) {
       "# exception, by Wayland class as `omarchy-sweaters --track` prints it.\n"
       "apps = %s\n",
       s->enabled ? "yes" : "no", (double)s->width, s->pattern,
+      s->theme_colours ? "theme" : "app",
       inactive[s->inactive], s->bar ? "on" : "off", s->bar_pattern,
       s->bar_restore[0] ? "# Set by `bar on`: the bar background to restore.\nbar-restore = " : "",
       s->bar_restore, s->bar_restore[0] ? "\n" : "",

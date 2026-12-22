@@ -10,6 +10,7 @@
 
 #include <wayland-client.h>
 
+#include "config/theme.h"
 #include "fractional-scale-v1-client-protocol.h"
 #include "knit/apps.h"
 #include "knit/knit.h"
@@ -148,11 +149,14 @@ static int collect(const struct sw_overlay *o, const struct sw_monitor *m,
     if (!w->shown || !overlaps(w->frame, m, o->style.band)) continue;
     if (o->filter && !o->filter(o->filter_ctx, w)) continue;
     const struct app_rule *rule = knit_app_rule(w->app);
+    uint32_t color = rule ? rule->color : knit_color_for_app(w->app);
+    // A colour from apps.conf is the user's own choice: never re-themed.
+    if (!knit_app_rule_personal(rule)) color = sw_theme_yarn(color);
     out[n++] = (struct sw_scene_window){
       // The frame, titlebar included: the sweater goes around the whole window.
       .rect = CGRectMake(w->frame.x - m->area.x, w->frame.y - m->area.y,
                          w->frame.w, w->frame.h),
-      .color = rule ? rule->color : knit_color_for_app(w->app),
+      .color = color,
       .chart = knit_pattern_for_app(w->app),
       .focused = w->focused,
       .floating = w->floating,

@@ -14,6 +14,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "knit/knit.h"
+
 const char *sw_theme_current_dir(void) {
   static char dir[1024];
   const char *state = getenv("XDG_STATE_HOME");
@@ -185,6 +187,73 @@ static uint32_t mix(uint32_t a, uint32_t b, double t) {
     out |= (uint32_t)lround(v) << shift;
   }
   return out;
+}
+
+// ---- the theme's yarns ---------------------------------------------------------
+
+// The background comes first so that sw_theme_yarn can skip it.
+static const char *const k_yarns[] = {
+  "background", "foreground", "muted", "accent", "red", "orange", "yellow",
+  "green", "cyan", "blue", "magenta", "brown",
+};
+enum { YARNS = sizeof k_yarns / sizeof *k_yarns };
+static uint32_t g_palette[YARNS];   // 0 = the theme does not name it
+static bool g_palette_on;
+
+// Hue counts for more than lightness: a dark red app is the theme's red, not
+// its darkest colour.
+static double distance(uint32_t a, uint32_t b) {
+  double d[3];
+  for (int i = 0; i < 3; i++)
+    d[i] = (double)((a >> (16 - 8 * i)) & 255) - (double)((b >> (16 - 8 * i)) & 255);
+  double y = 0.299 * d[0] + 0.587 * d[1] + 0.114 * d[2];
+  return y * y / 4 + (d[0] - y) * (d[0] - y) + (d[2] - y) * (d[2] - y);
+}
+
+void sw_theme_set_palette(const char *colors_toml) {
+  memset(g_palette, 0, sizeof g_palette);
+  g_palette_on = false;
+  for (int i = 0; i < YARNS; i++)
+    if (find_colour(colors_toml, "", k_yarns[i], &g_palette[i]) && i > 0) g_palette_on = true;
+  g_knit_contrast = g_palette_on ? sw_theme_contrast : NULL;
+  knit_flush_cache();
+}
+
+void sw_theme_use_palette(bool on) {
+  char path[1100];
+  snprintf(path, sizeof path, "%s/theme/colors.toml", sw_theme_current_dir());
+  char *colors = on ? slurp(path) : NULL;
+  sw_theme_set_palette(colors);
+  free(colors);
+}
+
+uint32_t sw_theme_palette_id(void) {
+  uint32_t hash = 2166136261u;   // FNV-1a
+  for (int i = 0; i < YARNS; i++) hash = (hash ^ g_palette[i]) * 16777619u;
+  return g_palette_on ? hash : 0;
+}
+
+uint32_t sw_theme_yarn(uint32_t colour) {
+  uint32_t best = colour;
+  double best_d = INFINITY;
+  for (int i = 1; g_palette_on && i < YARNS; i++) {
+    double d = distance(colour, g_palette[i]);
+    if (g_palette[i] && d < best_d) { best = g_palette[i]; best_d = d; }
+  }
+  return best;
+}
+
+uint32_t sw_theme_contrast(uint32_t colour, uint32_t base) {
+  const double visible = 1.6;   // WCAG ratio below which a motif is lost in the wool
+  uint32_t best = 0, strongest = colour;
+  double best_d = INFINITY, strongest_r = 0;
+  for (int i = 0; g_palette_on && i < YARNS; i++) {
+    if (!g_palette[i]) continue;
+    double r = ratio(g_palette[i], base), d = distance(colour, g_palette[i]);
+    if (r > strongest_r) { strongest = g_palette[i]; strongest_r = r; }
+    if (r >= visible && d < best_d) { best = g_palette[i]; best_d = d; }
+  }
+  return best ? best : strongest;
 }
 
 uint32_t sw_theme_middle(const struct sw_bar_colours *c) {

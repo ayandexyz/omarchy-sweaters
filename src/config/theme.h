@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 // $XDG_STATE_HOME/omarchy/current (default ~/.local/state/omarchy/current).
@@ -33,6 +34,29 @@ struct sw_bar_colours {
   uint32_t text;         // [bar] text: the bar's own text colour, and the yarn under dark text
   uint32_t contrast;     // colors.toml background: the bar's text colour on a light wallpaper
 };
+
+// ---- the theme's yarns ---------------------------------------------------------
+//
+// With `colours = theme`, every built-in colour is swapped for its closest
+// relative in the theme's colors.toml, so apps stay distinct (a red app takes
+// the theme's red) while the whole desktop shares one palette.
+
+// Knit from this colors.toml text; NULL, or one with no colours, goes back to
+// the original yarns. Drops cached tiles; the caller redraws.
+void sw_theme_set_palette(const char *colors_toml);
+
+// The same from the current theme, or back to the original yarns.
+void sw_theme_use_palette(bool on);
+
+// Identifies the palette in use, for cache keys; 0 for the original yarns.
+uint32_t sw_theme_palette_id(void);
+
+// The theme's yarn for a window. Never the theme background, which would
+// vanish against the windows. Unchanged when no palette is set.
+uint32_t sw_theme_yarn(uint32_t colour);
+
+// The theme's yarn for a chart colour, kept visible over `base`.
+uint32_t sw_theme_contrast(uint32_t colour, uint32_t base);
 
 // Fallbacks for a theme that names none: Omarchy's default dark bar.
 #define SW_THEME_FALLBACK      0xff1f1f28u

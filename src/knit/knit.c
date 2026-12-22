@@ -295,6 +295,12 @@ static void knit_legs(CGMutablePathRef p, float stw, float w, float h, float lif
   }
 }
 
+uint32_t (*g_knit_contrast)(uint32_t yarn, uint32_t base);
+
+static uint32_t knit_contrast(const struct knit_chart* ch, uint32_t yarn, uint32_t base) {
+  return g_knit_contrast && !ch->custom ? g_knit_contrast(yarn, base) : yarn;
+}
+
 static uint32_t knit_fabric_yarn(const struct knit_chart* ch, uint32_t color, float sx, float sy) {
   int column = (int)floorf(sx);
   int color_row = (int)floorf(sy);
@@ -308,7 +314,7 @@ static uint32_t knit_fabric_yarn(const struct knit_chart* ch, uint32_t color, fl
     float dy = sy * 0.5f - floorf(sy * 0.5f) + (above ? 1.f : 0.f) - 1.f;
     if (dx * dx + dy * dy > 0.94f) yarn = color;
   }
-  return (yarn >> 24) < 128 ? color : yarn;
+  return (yarn >> 24) < 128 ? color : knit_contrast(ch, yarn, color);
 }
 
 // Fill with the yarn at `shade`. A highlight brightens the yarn's own colour
@@ -644,7 +650,8 @@ void knit_draw_faded(CGContextRef ctx, CGRect win, float radius, float band,
   struct knit_tile cuff_tile = {0};
   CGMutablePathRef cuff_ring = NULL;
   if (chart >= 0 && chart < g_chart_count && g_charts[chart].cuff_color) {
-    cuff_tile = knit_get_tile(band, g_charts[chart].cuff_color, KNIT_PATCH_CHART);
+    cuff_tile = knit_get_tile(band, knit_contrast(&g_charts[chart], g_charts[chart].cuff_color, color),
+                              KNIT_PATCH_CHART);
     if (cuff_tile.img) {
       float width = band / 3.f;
       cuff_ring = CGPathCreateMutable();

@@ -16,6 +16,7 @@
 #include "cli.h"
 #include "config/settings.h"
 #include "config/theme.h"
+#include "knit/knit.h"
 #include "config/watch.h"
 #include "daemon.h"
 
@@ -214,6 +215,10 @@ static void test_cli(void) {
   assert(cli("width", "1", NULL) == 2 && cli("width", "12px", NULL) == 2);
   assert(strstr(slurp(sw_settings_path()), "width = 14"));       // unchanged by errors
   assert(cli("inactive", "dim", NULL) == 0 && cli("inactive", "sepia", NULL) == 2);
+  assert(cli("colours", "app", NULL) == 0 && cli("colours", "sepia", NULL) == 2);
+  assert(strstr(slurp(sw_settings_path()), "colours = app"));
+  assert(cli("colors", "theme", NULL) == 0);
+  assert(strstr(slurp(sw_settings_path()), "colours = theme"));
   assert(cli("pattern", "atelier-figma", NULL) == 0);
   assert(cli("pattern", "no-such-chart", NULL) == 2);
   assert(cli("pattern", "none", NULL) == 0);
@@ -232,6 +237,28 @@ static void test_cli(void) {
   assert(cli("status", NULL, NULL) == 0 && cli("pattern", NULL, NULL) == 0);
   assert(cli("frobnicate", NULL, NULL) == -1);                    // not a command
   puts("PASS: commands edit settings.conf, reject bad values, leave the file intact");
+}
+
+// Built-in colours swapped for the theme's, on a dark palette and none.
+static void test_theme_yarns(void) {
+  sw_theme_set_palette("background = \"#2e3440\"\nforeground = \"#d8dee9\"\n"
+                       "red = \"#bf616a\"\ngreen = \"#a3be8c\"\nblue = \"#81a1c1\"\n");
+  assert(sw_theme_yarn(0xffe64e70u) == 0xffbf616au);          // Music: red
+  assert(sw_theme_yarn(0xff497641u) == 0xffa3be8cu);          // Spotify: green
+  assert(sw_theme_yarn(0xff2877ebu) == 0xff81a1c1u);          // Zoom: blue
+  assert(sw_theme_yarn(0xff2e3440u) != 0xff2e3440u);          // never the background
+  assert(sw_theme_contrast(KNIT_CREAM, 0xffbf616au) == 0xffd8dee9u);
+  uint32_t on_pale = sw_theme_contrast(KNIT_CREAM, 0xffd8dee9u);
+  assert(on_pale != 0xffd8dee9u);                             // still shows on a pale yarn
+  assert(g_knit_contrast == sw_theme_contrast);
+  uint32_t id = sw_theme_palette_id();
+  sw_theme_set_palette("background = \"#000000\"\nred = \"#ff0000\"\n");
+  assert(sw_theme_palette_id() != id && id);
+  sw_theme_set_palette(NULL);                                 // no theme: originals
+  assert(sw_theme_yarn(0xffe64e70u) == 0xffe64e70u);
+  assert(!g_knit_contrast && !sw_theme_palette_id());
+  assert(sw_theme_contrast(KNIT_CREAM, 0xffbf616au) == KNIT_CREAM);
+  puts("PASS: yarns and chart colours take the theme's closest, visible colours");
 }
 
 static void test_bar_settings_and_theme(void) {
@@ -401,6 +428,7 @@ int main(void) {
   test_toggles_and_roundtrip();
   test_files_and_watch();
   test_cli();
+  test_theme_yarns();
   test_bar_settings_and_theme();
   test_cli_bar();
   test_instance();

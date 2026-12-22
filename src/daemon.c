@@ -135,6 +135,7 @@ static void apply_settings(struct daemon *d) {
     .grey = grey[s->inactive],
   };
   apply_pattern(s);
+  sw_theme_use_palette(s->theme_colours);
   sw_overlay_set_style(d->overlay, style);
   // Also marks every output dirty, so a pause or a toggle shows at once.
   sw_overlay_set_filter(d->overlay, wants, d);
@@ -175,8 +176,10 @@ static bool watch_readable(void *ctx) {
   if (changed & SW_WATCH_THEME) {
     // New theme colours, or a new wallpaper that may flip the bar's text.
     sw_theme_bar(&d->colours);
+    sw_theme_use_palette(d->settings.theme_colours);
     d->yarn_known = false;
     apply_bar(d);
+    sw_overlay_redraw(d->overlay);
   }
   return true;
 }

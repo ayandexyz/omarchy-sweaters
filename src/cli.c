@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 #include "config/settings.h"
+#include "config/theme.h"
 #include "daemon.h"
 #include "hypr/ipc.h"
 #include "knit/chart.h"
@@ -24,6 +25,7 @@ const char *const sw_cli_usage =
   "  pause | resume | toggle stop or restart drawing, without quitting\n"
   "  width [PX]              show or set the band width (2 to 64)\n"
   "  pattern [NAME]          list patterns, or set by-app, none or a chart\n"
+  "  colours [theme|app]     knit in the Omarchy theme's colours, or each app's own\n"
   "  inactive [LOOK]         unfocused windows: colour, dim or grey\n"
   "  app on|off|toggle [CLASS]  one app; no CLASS = the focused window\n"
   "  apps on|off             every app, clearing per-app exceptions\n"
@@ -126,6 +128,7 @@ static int cmd_status(void) {
   printf("enabled:  %s\n", s.enabled ? "yes" : "no (paused)");
   printf("width:    %g\n", (double)s.width);
   printf("pattern:  %s\n", s.pattern);
+  printf("colours:  %s\n", s.theme_colours ? "theme" : "app");
   printf("inactive: %s\n", k_looks[s.inactive]);
   printf("bar:      %s%s%s\n", s.bar ? "knitted" : "off",
          s.bar && strcmp(sw_settings_bar_chart(&s), "none") ? ", " : "",
@@ -193,6 +196,23 @@ static int cmd_pattern(int argc, char **argv) {
   char what[96];
   snprintf(what, sizeof what, "pattern %s", name);
   return save(&s, what);
+}
+
+static int cmd_colours(int argc, char **argv) {
+  struct sw_settings s;
+  if (load(&s)) return 1;
+  if (argc < 2) {
+    printf("%s\n", s.theme_colours ? "theme" : "app");
+    sw_settings_free(&s);
+    return 0;
+  }
+  if (strcmp(argv[1], "theme") && strcmp(argv[1], "app")) {
+    fprintf(stderr, "omarchy-sweaters: colours wants theme or app, got '%s'\n", argv[1]);
+    sw_settings_free(&s);
+    return 2;
+  }
+  s.theme_colours = !strcmp(argv[1], "theme");
+  return save(&s, s.theme_colours ? "colours from the theme" : "each app's own colours");
 }
 
 static int cmd_inactive(int argc, char **argv) {
@@ -388,12 +408,14 @@ static int cmd_knit_card(int argc, char **argv) {
   // The window pattern, as a bar set to `same` follows it: by-app is plain.
   char name[64];
   snprintf(name, sizeof name, "%s", strcmp(s.pattern, "by-app") ? s.pattern : "none");
+  sw_theme_use_palette(s.theme_colours);
   sw_settings_free(&s);
   if (!on) return 0;
 
   char key[256];
-  snprintf(key, sizeof key, "%g %g %g %g %08x %08x %g %s", w, h, scale, radius,
-           yarn, fabric, (double)band, name);
+  snprintf(key, sizeof key, "%g %g %g %g %08x %08x %g %s %08x", w, h, scale, radius,
+           yarn, fabric, (double)band, name,
+           sw_theme_palette_id());
   uint64_t hash = 1469598103934665603ull;   // FNV-1a
   for (const char *k = key; *k; k++) hash = (hash ^ (unsigned char)*k) * 1099511628211ull;
   const char *dir = cards_dir();
@@ -450,6 +472,7 @@ int sw_cli_run(int argc, char **argv) {
   if (!strcmp(c, "toggle")) return cmd_enabled(2);
   if (!strcmp(c, "width")) return cmd_width(argc, argv);
   if (!strcmp(c, "pattern")) return cmd_pattern(argc, argv);
+  if (!strcmp(c, "colours") || !strcmp(c, "colors")) return cmd_colours(argc, argv);
   if (!strcmp(c, "inactive")) return cmd_inactive(argc, argv);
   if (!strcmp(c, "app")) return cmd_app(argc, argv);
   if (!strcmp(c, "apps")) return cmd_apps(argc, argv);
