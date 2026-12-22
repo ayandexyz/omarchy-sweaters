@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import Quickshell.Io
 
 // The knitted card, laid under the menu's (or app grid's) own card: omarchy-sweaters
@@ -6,6 +7,13 @@ import Quickshell.Io
 // background, a sweater in the accent) and prints where the PNG is. Until it
 // has, or while the sweaters are paused or not installed, `ready` stays false
 // and the menu keeps its own background.
+//
+// The card is knitted ahead: a change of settings or theme re-knits it while
+// it is closed, so it opens already in the new look. A picture knitted for
+// an older look is never shown, not even for the moment a re-knit takes;
+// the menu's own card shows instead. (Showing the old one first was the
+// jump, from the last pattern or theme to the new, on the first open after
+// a change.)
 //
 // Installed by omarchy-sweaters' scripts/install-menu.sh into its clone of
 // the Omarchy menu or dock; @BIN@ is the installed program.
@@ -20,7 +28,17 @@ Item {
 
   property string path: ""
   property real band: 0
+  // Bumped each time settings.conf changes: the pattern, width and colour
+  // source live there, and none of them is in `request`.
+  property int settingsStamp: 0
+  // The look the card wants now and the one `path` was knitted for. Size is
+  // left out: while the card resizes the old picture stretches to it, as
+  // before, rather than blinking out.
+  readonly property string look: [hex(yarn), hex(fabric), settingsStamp].join(" ")
+  property string knittedLook: ""
+  property string pendingLook: ""
   readonly property bool ready: path !== "" && image.status === Image.Ready
+                                && knittedLook === look
 
   x: card.x - band
   y: card.y - band
@@ -41,15 +59,33 @@ Item {
     Screen.devicePixelRatio, Math.round(radius), hex(yarn), hex(fabric)].join(" ")
   property bool again: false
 
+  // Open or closed: the card keeps its size while hidden, so a closed menu
+  // is knitted ahead and opens without waiting.
   function knit() {
-    if (!active || card.width < 1 || card.height < 1) return
+    if (card.width < 1 || card.height < 1) return
     if (knitter.running) { again = true; return }
+    pendingLook = look
     knitter.command = ["@BIN@", "knit-card"].concat(request.split(" "))
     knitter.running = true
   }
   onRequestChanged: knit()
-  // On every open too: the sweater settings may have changed since.
-  onActiveChanged: knit()
+  onLookChanged: knit()
+  // On every open too, in case a change slipped by. Unchanged, it is a
+  // lookup of a file already knitted and returns the same picture.
+  onActiveChanged: if (active) knit()
+
+  readonly property string settingsPath:
+    (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config")
+    + "/omarchy-sweaters/settings.conf"
+
+  // Only a change signal; omarchy-sweaters reads the file itself.
+  FileView {
+    path: root.settingsPath
+    preload: false
+    watchChanges: true
+    printErrors: false
+    onFileChanged: root.settingsStamp++
+  }
 
   Process {
     id: knitter
@@ -63,8 +99,10 @@ Item {
       if (m) {
         root.band = Number(m[2])
         root.path = m[1]
+        root.knittedLook = root.pendingLook
       } else {
         root.path = ""
+        root.knittedLook = ""
       }
       if (root.again) { root.again = false; root.knit() }
     }
