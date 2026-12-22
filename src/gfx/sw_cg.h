@@ -185,6 +185,8 @@ void CGContextSetRGBStrokeColor(CGContextRef c, float r, float g, float b, float
 void CGContextSetGrayFillColor(CGContextRef c, float gray, float a);
 void CGContextSetGrayStrokeColor(CGContextRef c, float gray, float a);
 void CGContextSetAlpha(CGContextRef c, float a);
+void CGContextBeginTransparencyLayer(CGContextRef c, void *aux);
+void CGContextEndTransparencyLayer(CGContextRef c);
 
 void CGContextSetLineWidth(CGContextRef c, float width);
 void CGContextSetLineCap(CGContextRef c, int cap);

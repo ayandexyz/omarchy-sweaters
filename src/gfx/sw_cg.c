@@ -98,6 +98,11 @@ struct sw_context {
   size_t stride;      // cairo stride, always
 
   CGInterpolationQuality quality;
+  // CGContextSetAlpha's value, and the one a transparency layer took when it
+  // began (CoreGraphics composites the layer at that alpha). ponytail: alpha
+  // applies only to transparency layers, not to every draw as in CoreGraphics,
+  // and layers do not nest; nothing else needs more.
+  float alpha, layer_alpha;
 };
 
 // Copy cairo's rows back into the caller's buffer.
@@ -132,6 +137,7 @@ CGContextRef CGBitmapContextCreate(void *buf, int w, int h, int bits_per_compone
   c->h = h;
   c->gray = (cs == (CGColorSpaceRef)&kDeviceGray);
   c->quality = kCGInterpolationDefault;
+  c->alpha = 1.f;
 
   cairo_format_t fmt = c->gray ? CAIRO_FORMAT_A8 : CAIRO_FORMAT_ARGB32;
   c->stride = cairo_format_stride_for_width(fmt, (unsigned)w);
@@ -581,9 +587,19 @@ void CGContextSetGrayStrokeColor(CGContextRef c, float gray, float a) {
 }
 
 void CGContextSetAlpha(CGContextRef c, float a) {
-  // cairo has no separate alpha; the renderer sets 1.0 to assert opacity,
-  // which is the default. Nothing to do.
-  (void)c; (void)a;
+  c->alpha = a;
+}
+
+// Draws until the end go to a group, composited as one at the context's alpha.
+void CGContextBeginTransparencyLayer(CGContextRef c, void *aux) {
+  (void)aux;
+  c->layer_alpha = c->alpha;
+  cairo_push_group(c->cr);
+}
+
+void CGContextEndTransparencyLayer(CGContextRef c) {
+  cairo_pop_group_to_source(c->cr);
+  cairo_paint_with_alpha(c->cr, c->layer_alpha);
 }
 
 void CGContextSetLineWidth(CGContextRef c, float width) {

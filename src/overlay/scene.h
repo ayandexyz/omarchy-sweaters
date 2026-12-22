@@ -41,6 +41,13 @@ struct sw_scene_style {
 // edge so no seam of desktop shows between wool and window.
 #define SW_SCENE_TUCK 1.f
 
+// How strongly a chart shows on the bar, 0..1: tone on tone, so the bar's
+// text and icons stay readable over the light stitches. 0.25 keeps the theme
+// text at 3.7:1 or better over the brightest stitch of a cream zigzag.
+#ifndef SW_BAR_CHART_STRENGTH
+#define SW_BAR_CHART_STRENGTH 0.25f
+#endif
+
 // Draws `n` windows into `c`, whose user space must be y-down canvas
 // coordinates. Does not clear the canvas first. Reorders nothing in `w`.
 void sw_scene_draw(CGContextRef c, const struct sw_scene_window *w, int n,

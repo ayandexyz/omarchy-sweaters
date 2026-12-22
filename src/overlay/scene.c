@@ -77,6 +77,16 @@ void sw_scene_draw_bar(CGContextRef c, float w, float h, enum sw_bar_edge edge,
   }
   CGContextSaveGState(c);
   CGContextClipToRect(c, CGRectMake(0, 0, w, h));
-  knit_draw(c, win, 0.f, band, color, chart, 0.f, SW_SCENE_TUCK);
+  // The chart is knitted tone on tone: plain fabric, then the colourwork over
+  // it at SW_BAR_CHART_STRENGTH, so its light stitches never sit bright
+  // behind the bar's text and icons.
+  knit_draw(c, win, 0.f, band, color, -1, 0.f, SW_SCENE_TUCK);
+  if (chart >= 0) {
+    CGContextSetAlpha(c, SW_BAR_CHART_STRENGTH);
+    CGContextBeginTransparencyLayer(c, NULL);
+    knit_draw(c, win, 0.f, band, color, chart, 0.f, SW_SCENE_TUCK);
+    CGContextEndTransparencyLayer(c);
+    CGContextSetAlpha(c, 1.f);
+  }
   CGContextRestoreGState(c);
 }

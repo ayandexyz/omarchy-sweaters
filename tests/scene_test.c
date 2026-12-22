@@ -170,6 +170,20 @@ static void test_bar_fabric(void) {
     if (bars[i].h < H) assert(alpha(c, W / 2, bars[i].h + 2) == 0);
     CGContextRelease(c);
   }
+  // A chart on the bar is tone on tone: zigzag's cream stitches would be
+  // near 240 at full strength, and must stay dark enough behind the text.
+  CGContextRef c = canvas();
+  sw_scene_draw_bar(c, W, 24, SW_BAR_TOP, 0xff1f1f28u, knit_chart_index("zigzag"));
+  int brightest = 0;
+  for (float y = 0.5f; y < 23; y += 1.f)
+    for (float x = 0.5f; x < W - 1; x += 1.f) {
+      uint32_t p = pixel(c, x, y);
+      assert((p >> 24) == 255);
+      int g = (p >> 8) & 255;
+      if (g > brightest) brightest = g;
+    }
+  assert(brightest > 60 && brightest < 110);   // the pattern shows, softly
+  CGContextRelease(c);
 }
 
 int main(void) {
