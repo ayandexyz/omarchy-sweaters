@@ -97,6 +97,11 @@ if [[ -e $icons/.omarchy-sweaters ]]; then
   rm -rf "$icons"
   say "removed the knitted icons"
 fi
+# The knitted pointer (scripts/install-cursor.sh): the old one goes back first.
+cursor="${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-sweaters/cursor/apply.sh"
+if [[ -f $cursor ]]; then
+  bash "$cursor" --remove && say "removed the knitted pointer"
+fi
 gone "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-sweaters" || true
 gone "$BINDIR/omarchy-sweaters" || true
 [[ -n ${XDG_RUNTIME_DIR:-} ]] && { gone "$XDG_RUNTIME_DIR/omarchy-sweaters.lock" || true; }

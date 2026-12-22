@@ -88,7 +88,7 @@ TEST_CFLAGS := $(ALL_CFLAGS) -Itests
 SAN_FLAGS   := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
 OUTPUTS     := outputs
 
-.PHONY: all clean check-deps core preview catalogue bench test install uninstall icons menu apps
+.PHONY: all clean check-deps core preview catalogue bench test install uninstall icons menu apps cursor
 .DEFAULT_GOAL := all
 
 all: $(BIN) $(PREVIEW)
@@ -130,6 +130,7 @@ test: $(PREVIEW) $(COLL_TEST) $(TRACK_TEST) $(SCENE_TEST) $(CONFIG_TEST)
 	$(CONFIG_TEST)
 	tests/install_test.sh
 	python3 -I scripts/knit-icons.py --self-test
+	python3 -I scripts/knit-cursors.py --self-test
 
 # For the current user, no sudo: ~/.local/bin, a systemd user unit, and the
 # bar widget. See the scripts for exactly what goes where.
@@ -147,6 +148,10 @@ menu:
 # Opt-in: knit the app grid's card (Super + Alt + Space).
 apps:
 	scripts/install-menu.sh apps
+
+# Opt-in: knit the mouse pointer.
+cursor:
+	scripts/install-cursor.sh
 
 uninstall:
 	scripts/uninstall.sh

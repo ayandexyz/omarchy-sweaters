@@ -153,4 +153,54 @@ if [[ -f $omarchy/shell/plugins/dock/AppGrid.qml && -f $omarchy/shell/plugins/me
 else
   echo "SKIP: no Omarchy here to knit the menu and app grid of"
 fi
+
+# ---- the knitted pointer ----------------------------------------------------------------
+if [[ -d /usr/share/icons/Adwaita/cursors ]]; then
+  export SW_HYPRCTL="$T/stubs/hyprctl" SW_GSETTINGS="$T/stubs/gsettings"
+  unset XDG_STATE_HOME
+  echo Bibata >"$T/pointer"
+  cat >"$SW_HYPRCTL" <<EOF
+#!/bin/sh
+echo "hyprctl \$*" >>"$LOG"
+EOF
+  cat >"$SW_GSETTINGS" <<EOF
+#!/bin/sh
+case "\$1 \$3" in
+  "get cursor-theme") echo "'\$(cat "$T/pointer")'" ;;
+  "get cursor-size") echo 32 ;;
+  "set cursor-theme") echo "\$4" >"$T/pointer" ;;
+esac
+EOF
+  chmod +x "$SW_HYPRCTL" "$SW_GSETTINGS"
+  colours="$T/home/.local/state/omarchy/current/theme/colors.toml"
+  mkdir -p "$(dirname "$colours")"
+  printf 'accent = "#f38d70"\nbackground = "#2c2525"\nforeground = "#e6d9db"\n' >"$colours"
+  hook="$HOME/.config/omarchy/hooks/theme-set.d/omarchy-sweaters-cursor"
+  icons="$HOME/.local/share/icons"
+  mkdir -p "$icons/omarchy-sweaters-notours"      # no marker: not ours to delete
+  echo keep >"$icons/omarchy-sweaters-notours/file"
+
+  "$ROOT/scripts/install-cursor.sh" >/dev/null
+  first=$(cat "$T/pointer")
+  [[ $first == omarchy-sweaters-* && -s $icons/$first/cursors/default ]] || fail "pointer not knitted"
+  [[ $(readlink "$icons/$first/cursors/left_ptr") == default ]] || fail "pointer aliases lost"
+  grep -qx "hyprctl setcursor $first 32" "$LOG" || fail "Hyprland not told of the pointer"
+  sed -i 's/f38d70/81a1c1/' "$colours"
+  bash "$hook" nord
+  second=$(cat "$T/pointer")
+  [[ $second != "$first" && -d $icons/$second && ! -e $icons/$first ]] || fail "theme switch did not re-knit the pointer"
+  grep -qx "Inherits=$second" "$icons/default/index.theme" || fail "default pointer not updated"
+  echo Other >"$T/pointer"
+  bash "$hook" nord
+  [[ $(cat "$T/pointer") == Other ]] || fail "a pointer the user picked was replaced"
+  echo "$second" >"$T/pointer"
+  "$ROOT/scripts/uninstall.sh" --purge >/dev/null
+  [[ $(cat "$T/pointer") == Bibata ]] || fail "uninstall did not restore the pointer"
+  [[ -f $icons/omarchy-sweaters-notours/file ]] || fail "a folder without our marker was deleted"
+  rm "$icons/omarchy-sweaters-notours/file" "$colours"
+  [[ -z $(files) ]] || fail "uninstalling the pointer left:$(echo; files)"
+  echo "PASS: the pointer is knitted, follows the theme, yields to another, and is restored"
+else
+  echo "SKIP: no Adwaita pointers here to knit"
+fi
 echo "Install tests passed."

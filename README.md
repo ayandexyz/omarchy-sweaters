@@ -107,6 +107,18 @@ The grid belongs to Omarchy's dock, so this runs a copy of the dock; its
 settings, pins and `omarchy dock` commands work as before. Rerun it after an
 Omarchy update too.
 
+And the mouse pointer:
+
+```sh
+make cursor
+```
+
+This re-knits the Adwaita pointers Omarchy uses in the theme's accent, and
+again on every theme switch, through Omarchy's `theme-set` hook. Every shape,
+hotspot and animation is kept. If you pick another pointer theme later, it is
+left alone. Apps that are already open may keep the old pointer until they
+restart.
+
 To remove it:
 
 ```sh
