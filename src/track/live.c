@@ -104,8 +104,10 @@ static void on_event(void *ctx, const char *event, const char *data) {
   sw_tracker_apply_event(ctx, event, data, now_ms());
 }
 
-static double poll_interval(const struct sw_tracker *t, double now) {
-  return now - t->last_geometry_change < SW_POLL_FAST_FOR_MS ? SW_POLL_FAST_MS : SW_POLL_MS;
+int sw_live_poll_interval(double last_geometry_change, double last_event, double now) {
+  if (now - last_geometry_change < SW_POLL_FAST_FOR_MS) return SW_POLL_FAST_MS;
+  double last = last_event > last_geometry_change ? last_event : last_geometry_change;
+  return now - last < SW_POLL_ACTIVE_FOR_MS ? SW_POLL_MS : SW_POLL_IDLE_MS;
 }
 
 int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop,
@@ -127,7 +129,8 @@ int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop,
   }
 
   struct hypr_lines lines = {0};
-  double next_poll = now_ms() + SW_POLL_MS;
+  double last_event = now_ms();
+  double next_poll = last_event + SW_POLL_MS;
   int status = 0;
   while (!*stop) {
     if (hooks->before_wait && !hooks->before_wait(hooks->ctx)) { status = 1; break; }
@@ -149,6 +152,7 @@ int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop,
         failed = !hooks->sources[i].readable(hooks->sources[i].ctx);
     if (failed) { status = 1; break; }
     if (pfd[0].revents & (POLLIN | POLLHUP | POLLERR)) {
+      last_event = now_ms();
       char chunk[4096];
       ssize_t n;
       while ((n = read(fd, chunk, sizeof chunk)) > 0)
@@ -167,7 +171,8 @@ int sw_live_run(struct sw_tracker *t, volatile sig_atomic_t *stop,
     double now = now_ms();
     if (t->clients_stale || now >= next_poll) {
       if (!refresh_clients(t)) { status = 1; break; }
-      next_poll = now + poll_interval(t, now_ms());
+      now = now_ms();
+      next_poll = now + sw_live_poll_interval(t->last_geometry_change, last_event, now);
     }
     sw_tracker_tick(t, now_ms());
   }

@@ -746,6 +746,16 @@ static void test_live_loop(void) {
   puts("PASS: live loop against a fake Hyprland: snapshot, split events, focus, close, hang-up");
 }
 
+static void test_poll_interval(void) {
+  double now = 100000;
+  assert(sw_live_poll_interval(now - 10, now - 10, now) == SW_POLL_FAST_MS);
+  assert(sw_live_poll_interval(now - 1000, now - 1000, now) == SW_POLL_MS);
+  assert(sw_live_poll_interval(-1e9, now - 1000, now) == SW_POLL_MS);
+  assert(sw_live_poll_interval(-1e9, now - SW_POLL_ACTIVE_FOR_MS - 1, now) == SW_POLL_IDLE_MS);
+  assert(sw_live_poll_interval(0, 0, now) == SW_POLL_IDLE_MS);
+  puts("PASS: poll fast while moving, normal while in use, slow when quiet");
+}
+
 int main(void) {
   test_app_names();
   test_real_fixtures();
@@ -759,6 +769,7 @@ int main(void) {
   test_layers();
   test_lines();
   test_live_loop();
+  test_poll_interval();
   puts("Tracker tests passed.");
   return 0;
 }
