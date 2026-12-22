@@ -1,14 +1,14 @@
 import QtQuick
 import Quickshell.Io
 
-// The knitted menu card, laid under the menu's own card: omarchy-sweaters
+// The knitted card, laid under the menu's (or app grid's) own card: omarchy-sweaters
 // knits it at the card's size in the theme's colours (fabric in the menu's
 // background, a sweater in the accent) and prints where the PNG is. Until it
 // has, or while the sweaters are paused or not installed, `ready` stays false
 // and the menu keeps its own background.
 //
 // Installed by omarchy-sweaters' scripts/install-menu.sh into its clone of
-// the Omarchy menu; @BIN@ is the installed program.
+// the Omarchy menu or dock; @BIN@ is the installed program.
 Item {
   id: root
 
@@ -27,6 +27,8 @@ Item {
   width: card.width + 2 * band
   height: card.height + 2 * band
   visible: ready
+  // The app grid fades its card out while an app is dragged to the dock.
+  opacity: card.opacity
 
   function hex(c) {
     function two(v) { return ("0" + Math.round(v * 255).toString(16)).slice(-2) }

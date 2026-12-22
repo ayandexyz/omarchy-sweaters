@@ -97,6 +97,16 @@ menu with two small edits, so rerun `make menu` after an Omarchy update to
 keep the menu current; if Omarchy's menu has changed too much, it says so and
 changes nothing. Uninstalling gives Omarchy's menu back.
 
+The app grid (Super + Alt + Space) can be knitted the same way:
+
+```sh
+make apps             # after make install
+```
+
+The grid belongs to Omarchy's dock, so this runs a copy of the dock; its
+settings, pins and `omarchy dock` commands work as before. Rerun it after an
+Omarchy update too.
+
 To remove it:
 
 ```sh

@@ -119,4 +119,38 @@ echo "PASS: a folder that is not ours is neither replaced nor deleted"
 grep -qF "pkill -INT -x -f ([^ ]*/)?omarchy-sweaters" "$LOG" || fail "a hand-started daemon would not be stopped"
 [[ -z $(files) ]] || fail "uninstall after a minimal install left files"
 echo "PASS: --no-autostart and --no-widget install only the program"
+
+# ---- the knitted menu and app grid, against the Omarchy on this machine ---------------
+omarchy=${OMARCHY_PATH:-/usr/share/omarchy}
+if [[ -f $omarchy/shell/plugins/dock/AppGrid.qml && -f $omarchy/shell/plugins/menu/Menu.qml ]]; then
+  "$ROOT/scripts/install.sh" --no-autostart --no-widget >/dev/null
+  plugins="$HOME/.config/omarchy/plugins"
+  for card in menu:menu:Menu.qml apps:dock:AppGrid.qml; do
+    IFS=: read -r what plugin file <<<"$card"
+    "$ROOT/scripts/install-menu.sh" "$what" >/dev/null || fail "install-menu.sh $what failed"
+    clone="$plugins/io.github.ayandexyz.knitted-$plugin"
+    grep -q "SweaterCard {" "$clone/$file" || fail "$file is not knitted"
+    grep -q "\"clonedFrom\": \"omarchy.$plugin\"" "$clone/manifest.json" || fail "$plugin clone does not name its source"
+    grep -q "$HOME/.local/bin/omarchy-sweaters" "$clone/SweaterCard.qml" || fail "$plugin clone does not know the program"
+    grep -qx "omarchy plugin enable io.github.ayandexyz.knitted-$plugin" "$LOG" || fail "$plugin clone not enabled"
+  done
+  [[ -f $clone/DockHost.qml && -f $clone/AppLibrary.qml ]] || fail "the dock clone lacks its host"
+
+  # An Omarchy whose dock no longer fits the edits: refused, clone untouched.
+  before=$(cat "$clone"/* | cksum)
+  mkdir -p "$T/omarchy/shell/plugins"
+  cp -rL "$omarchy/shell/plugins/dock" "$T/omarchy/shell/plugins/"
+  cp -rL "$omarchy/shell/services" "$T/omarchy/shell/"
+  sed -i 's/id: card$/id: renamed/' "$T/omarchy/shell/plugins/dock/AppGrid.qml"
+  if OMARCHY_PATH="$T/omarchy" "$ROOT/scripts/install-menu.sh" apps >/dev/null 2>&1; then
+    fail "a changed dock was knitted anyway"
+  fi
+  [[ $(cat "$clone"/* | cksum) == "$before" ]] || fail "a refused install changed the clone"
+
+  "$ROOT/scripts/uninstall.sh" --purge >/dev/null
+  [[ -z $(files) ]] || fail "uninstalling the knitted cards left:$(echo; files)"
+  echo "PASS: the menu and app grid are knitted, refused when Omarchy changed, and removed"
+else
+  echo "SKIP: no Omarchy here to knit the menu and app grid of"
+fi
 echo "Install tests passed."

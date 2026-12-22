@@ -72,17 +72,19 @@ fi
 if [[ -L $target && $(readlink "$target") == */omarchy-sweaters/plugin ]]; then
   rm -f "$target"
 fi
-# The knitted menu (scripts/install-menu.sh). Disabling and deleting the
-# clone is all it takes: the shell goes back to Omarchy's own menu.
-menu="$PLUGINS/io.github.ayandexyz.knitted-menu"
-if [[ -d $menu ]] && grep -qs '"id": "io.github.ayandexyz.knitted-menu"' "$menu/manifest.json"; then
-  if command -v "$OMARCHY" >/dev/null; then
-    "$OMARCHY" plugin disable io.github.ayandexyz.knitted-menu >/dev/null 2>&1 || true
+# The knitted menu and app grid (scripts/install-menu.sh). Disabling and
+# deleting a clone is all it takes: the shell goes back to Omarchy's own.
+for card in menu dock; do
+  id="io.github.ayandexyz.knitted-$card"
+  if [[ -d $PLUGINS/$id ]] && grep -qs "\"id\": \"$id\"" "$PLUGINS/$id/manifest.json"; then
+    if command -v "$OMARCHY" >/dev/null; then
+      "$OMARCHY" plugin disable "$id" >/dev/null 2>&1 || true
+    fi
+    rm -rf "${PLUGINS:?}/$id"
+    "${SW_OMARCHY_SHELL:-omarchy-shell}" shell rescanPlugins >/dev/null 2>&1 || true
+    say "removed the knitted $card"
   fi
-  rm -rf "$menu"
-  "${SW_OMARCHY_SHELL:-omarchy-shell}" shell rescanPlugins >/dev/null 2>&1 || true
-  say "removed the knitted menu"
-fi
+done
 rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-sweaters"
 
 # The knitted icon set (scripts/install-icons.sh), only if it is ours; while
