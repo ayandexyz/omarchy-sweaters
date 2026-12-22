@@ -21,6 +21,7 @@ void sw_settings_init(struct sw_settings *s) {
   s->inactive = SW_INACTIVE_COLOUR;
   s->apps_on = true;
   snprintf(s->bar_pattern, sizeof s->bar_pattern, "same");
+  s->titlebar = true;
 }
 
 const char *sw_settings_bar_chart(const struct sw_settings *s) {
@@ -155,6 +156,10 @@ static bool apply_line(struct sw_settings *s, char *line) {
   } else if (!strcasecmp(key, "bar-pattern")) {
     if (strlen(value) >= sizeof s->bar_pattern || strpbrk(value, " \t")) return false;
     snprintf(s->bar_pattern, sizeof s->bar_pattern, "%s", value);
+  } else if (!strcasecmp(key, "titlebar")) {
+    int b = parse_bool(value);
+    if (b < 0) return false;
+    s->titlebar = b;
   } else if (!strcasecmp(key, "bar-restore")) {
     // Only the values `omarchy bar background` takes: it is passed to it.
     if (strcmp(value, "opaque") && strcmp(value, "glassy") && strcmp(value, "none")) return false;
@@ -220,6 +225,8 @@ char *sw_settings_format(const struct sw_settings *s) {
       "# bar colour, so text stays readable) or a chart.\n"
       "bar-pattern = %s\n"
       "%s%s%s"
+      "# Knit the titlebar of floating windows too, its buttons drawn on the wool.\n"
+      "titlebar = %s\n"
       "\n"
       "# Which apps wear sweaters: `apps` is the default, and each on/off line is an\n"
       "# exception, by Wayland class as `omarchy-sweaters --track` prints it.\n"
@@ -229,6 +236,7 @@ char *sw_settings_format(const struct sw_settings *s) {
       inactive[s->inactive], s->bar ? "on" : "off", s->bar_pattern,
       s->bar_restore[0] ? "# Set by `bar on`: the bar background to restore.\nbar-restore = " : "",
       s->bar_restore, s->bar_restore[0] ? "\n" : "",
+      s->titlebar ? "on" : "off",
       s->apps_on ? "on" : "off");
   for (int i = 0; i < s->exception_count && n > 0 && (size_t)n < cap; i++)
     n += snprintf(out + n, cap - (size_t)n, "%s = %s\n",

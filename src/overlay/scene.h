@@ -29,12 +29,29 @@ struct sw_scene_window {
   bool focused;
   bool floating;
   int focus_history;    // 0 = most recent; only orders floating windows
+  bool titlebar;        // the top of `rect` is a hyprbars titlebar: knit it
+};
+
+// A hyprbars titlebar, as Omarchy's build draws it (omacom/
+// omarchy-hyprland-titlebars, barDeco.cpp): a bar of `height` in `color`, an
+// app icon at the left, and Omarchy's four buttons, 20 px each, drawn as
+// shapes in `text`. The knitted one is laid over it on the overlay, so the
+// buttons are drawn again here, at the plugin's positions and in its shapes;
+// clicks pass through the overlay to the real ones. The icon is left a hole,
+// so the plugin's own shows.
+struct sw_scene_titlebar {
+  float height;         // 0 = titlebars stay as the plugin draws them
+  uint32_t color, text; // 0xAARRGGBB
+  float padding, button_padding;
+  bool buttons_right, app_icon;
 };
 
 struct sw_scene_style {
   float band;           // band width, logical px
   float radius;         // the windows' corner radius (Hyprland's rounding)
   float dim, grey;      // unfocused look, as knit_draw_faded takes them
+  float scale;          // output scale: the buttons are laid out in its pixels
+  struct sw_scene_titlebar titlebar;
 };
 
 // The upstream "above the window" tuck: the knit runs 1 px under the window
@@ -52,6 +69,12 @@ struct sw_scene_style {
 // coordinates. Does not clear the canvas first. Reorders nothing in `w`.
 void sw_scene_draw(CGContextRef c, const struct sw_scene_window *w, int n,
                    struct sw_scene_style style);
+
+// One knitted titlebar on a canvas with the window's frame at `frame` (its
+// top `t->height` the bar): fabric, the icon's hole and the buttons. Drawn by
+// sw_scene_draw for each window with `titlebar`; exposed for the tests.
+void sw_scene_draw_titlebar(CGContextRef c, CGRect frame, float radius, int chart,
+                            const struct sw_scene_titlebar *t, float scale);
 
 // Where a bar sits on its output: which way the fabric faces.
 enum sw_bar_edge { SW_BAR_TOP, SW_BAR_BOTTOM, SW_BAR_LEFT, SW_BAR_RIGHT };

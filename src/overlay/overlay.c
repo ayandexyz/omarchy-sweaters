@@ -56,6 +56,7 @@ struct sw_overlay {
   struct sw_scene_style style;
   sw_overlay_filter filter;
   void *filter_ctx;
+  bool titlebars;
   struct sw_surface *surfaces[SW_MAX_OUTPUTS];
   int count;
   // The knitted bar, one surface per output that has a bar.
@@ -161,6 +162,7 @@ static int collect(const struct sw_overlay *o, const struct sw_monitor *m,
       .focused = w->focused,
       .floating = w->floating,
       .focus_history = w->focus_history,
+      .titlebar = o->titlebars && w->titlebar,
     };
   }
   return n;
@@ -197,7 +199,19 @@ static void draw(struct sw_surface *s) {
     struct sw_scene_window windows[256];
     int n = collect(o, m, windows, 256);
     struct sw_scene_style style = o->style;
-    style.radius = o->tracker->options.rounding;
+    const struct sw_hypr_options *h = &o->tracker->options;
+    style.radius = h->rounding;
+    style.scale = (float)scale;
+    if (o->titlebars && h->bar_enabled && h->bar_height > 0)
+      style.titlebar = (struct sw_scene_titlebar){
+        .height = (float)h->bar_height,
+        .color = h->bar_color,
+        .text = h->bar_text,
+        .padding = (float)h->bar_padding,
+        .button_padding = (float)h->bar_button_padding,
+        .buttons_right = h->bar_buttons_right,
+        .app_icon = h->bar_app_icon,
+      };
     sw_scene_draw(c, windows, n, style);
   }
   CGContextRelease(c);
@@ -382,6 +396,12 @@ void sw_overlay_set_filter(struct sw_overlay *o, sw_overlay_filter filter, void 
 
 void sw_overlay_set_style(struct sw_overlay *o, struct sw_scene_style style) {
   o->style = style;
+  mark_all(o);
+}
+
+void sw_overlay_set_titlebars(struct sw_overlay *o, bool on) {
+  if (o->titlebars == on) return;
+  o->titlebars = on;
   mark_all(o);
 }
 

@@ -56,6 +56,12 @@ struct sw_hypr_options {
   bool bar_enabled;
   int bar_height;
   char bar_tag[64];
+  // How the titlebar is drawn, for the knitted one laid over it: its colours
+  // (0xAARRGGBB), the gaps the plugin leaves, which side the buttons are on
+  // and whether an app icon sits at the left.
+  uint32_t bar_color, bar_text;
+  int bar_padding, bar_button_padding;
+  bool bar_buttons_right, bar_app_icon;
 };
 
 struct sw_window {
@@ -65,6 +71,8 @@ struct sw_window {
   struct sw_rect rect;  // client area, as j/clients reports it
   struct sw_rect frame; // what the sweater wraps: rect plus any titlebar
   bool tagged;          // carries the titlebar tag (see sw_hypr_options)
+  bool no_bar;          // one Omarchy keeps bare (`hyprbars:no_bar`), tag or not
+  bool titlebar;        // has a hyprbars titlebar: frame.y .. rect.y
   int workspace;
   int monitor;
   int fullscreen;

@@ -150,6 +150,7 @@ static void apply_settings(struct daemon *d) {
   apply_pattern(s);
   sw_theme_use_palette(s->theme_colours);
   sw_overlay_set_style(d->overlay, style);
+  sw_overlay_set_titlebars(d->overlay, s->titlebar);
   // Also marks every output dirty, so a pause or a toggle shows at once.
   sw_overlay_set_filter(d->overlay, wants, d);
   apply_bar(d);

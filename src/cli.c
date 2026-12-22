@@ -31,6 +31,7 @@ const char *const sw_cli_usage =
   "  apps on|off             every app, clearing per-app exceptions\n"
   "  bar on [PATTERN] | off  knit the Omarchy bar (plain, or a chart)\n"
   "  bar pattern NAME        the bar's chart, none for plain, same to follow pattern\n"
+  "  titlebar [on|off]       knit floating windows' titlebars, buttons and all\n"
   "  knit-card W H SCALE RADIUS YARN FABRIC\n"
   "                          render the knitted menu card; prints PNG BAND\n";
 
@@ -133,6 +134,7 @@ static int cmd_status(void) {
   printf("bar:      %s%s%s\n", s.bar ? "knitted" : "off",
          s.bar && strcmp(sw_settings_bar_chart(&s), "none") ? ", " : "",
          s.bar && strcmp(sw_settings_bar_chart(&s), "none") ? sw_settings_bar_chart(&s) : "");
+  printf("titlebar: %s\n", s.titlebar ? "knitted" : "off");
   printf("apps:     %s by default\n", s.apps_on ? "on" : "off");
   for (int i = 0; i < s.exception_count; i++)
     printf("          %-3s %s\n", s.exceptions[i].on ? "on" : "off", s.exceptions[i].cls);
@@ -257,6 +259,23 @@ static int cmd_app(int argc, char **argv) {
   char what[SW_CLASS_MAX + 16];
   snprintf(what, sizeof what, "%s: %s", cls, on ? "on" : "off");
   return save(&s, what);
+}
+
+static int cmd_titlebar(int argc, char **argv) {
+  struct sw_settings s;
+  if (load(&s)) return 1;
+  if (argc < 2) {
+    printf("%s\n", s.titlebar ? "on" : "off");
+    sw_settings_free(&s);
+    return 0;
+  }
+  if (strcmp(argv[1], "on") && strcmp(argv[1], "off")) {
+    fprintf(stderr, "omarchy-sweaters: titlebar wants on or off, got '%s'\n", argv[1]);
+    sw_settings_free(&s);
+    return 2;
+  }
+  s.titlebar = !strcmp(argv[1], "on");
+  return save(&s, s.titlebar ? "titlebars knitted" : "titlebars plain");
 }
 
 static int cmd_apps(int argc, char **argv) {
@@ -477,6 +496,7 @@ int sw_cli_run(int argc, char **argv) {
   if (!strcmp(c, "app")) return cmd_app(argc, argv);
   if (!strcmp(c, "apps")) return cmd_apps(argc, argv);
   if (!strcmp(c, "bar")) return cmd_bar(argc, argv);
+  if (!strcmp(c, "titlebar")) return cmd_titlebar(argc, argv);
   if (!strcmp(c, "knit-card")) return cmd_knit_card(argc, argv);
   return -1;
 }

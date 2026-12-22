@@ -188,6 +188,66 @@ static void test_bar_fabric(void) {
 
 // The menu card: fabric fills the rounded card, a band rings it, and the
 // corners outside the band's rounding stay clear.
+// A knitted hyprbars titlebar: fabric over the bar, a hole where the plugin's
+// icon is, the buttons drawn again in the bar's text colour, and a window
+// above erasing it where it covers it, as it erases everything below.
+static const struct sw_scene_titlebar k_bar = {
+  .height = 30.f, .color = 0xff2c2c2cu, .text = 0xffc2c2b0u,
+  .padding = 10.f, .button_padding = 8.f, .buttons_right = true, .app_icon = true,
+};
+
+// Does a w x h logical box at (x, y) hold a pixel bright enough to be the
+// bar's text colour? The fabric is #2c2c2c.
+static bool has_bright(CGContextRef c, float x, float y, float w, float h) {
+  for (float py = y; py < y + h; py += 1.f / g_scale)
+    for (float px = x; px < x + w; px += 1.f / g_scale)
+      if (((pixel(c, px, py) >> 16) & 255) > 0x90) return true;
+  return false;
+}
+
+static void test_titlebar(void) {
+  struct sw_scene_style style = k_style;
+  style.scale = g_scale;
+  style.titlebar = k_bar;
+
+  CGContextRef c = canvas();
+  struct sw_scene_window w = window(20, 40, 260, 160, true, 0, 0xff6ea77b);
+  w.titlebar = true;
+  sw_scene_draw(c, &w, 1, style);
+  assert(alpha(c, 120, 55) == 255);                 // fabric over the bar
+  assert(alpha(c, 120, 120) == 0);                  // the content stays clear
+  assert(alpha(c, 20 + 10 + 9, 55) == 0);           // the icon's hole
+  // Close, then tile, maximize and minimize, from the right; each 20 px with
+  // 8 between, after 10 of padding. Bright strokes in every button, none in
+  // the plain fabric between them or left of them.
+  for (int i = 0; i < 4; i++) {
+    float x = 20 + 260 - 10 - 20 - i * 28.f;
+    assert(has_bright(c, x + 2, 42, 16, 26));
+  }
+  assert(!has_bright(c, 60, 42, 100, 26));
+  CGContextRelease(c);
+
+  // A window above covers the bar's right half: erased there, kept elsewhere.
+  c = canvas();
+  struct sw_scene_window two[2] = { w, window(150, 50, 200, 200, true, 0, 0xff8b6fb0) };
+  two[0].focus_history = 1;
+  sw_scene_draw(c, two, 2, style);
+  assert(alpha(c, 200, 60) == 0 && alpha(c, 100, 55) == 255);
+  CGContextRelease(c);
+
+  // A window with no titlebar, or titlebars off: the bar is left alone.
+  c = canvas();
+  w.titlebar = false;
+  sw_scene_draw(c, &w, 1, style);
+  assert(alpha(c, 120, 55) == 0);
+  w.titlebar = true;
+  style.titlebar.height = 0;
+  CGContextClearRect(c, CGRectMake(0, 0, W, H));
+  sw_scene_draw(c, &w, 1, style);
+  assert(alpha(c, 120, 55) == 0);
+  CGContextRelease(c);
+}
+
 static void test_card(void) {
   const float w = 200, h = 150, band = 12, radius = 8;
   CGContextRef c = canvas();
@@ -222,9 +282,11 @@ int main(void) {
     test_rounded_and_empty();
     test_bar_fabric();
     test_card();
+    test_titlebar();
   }
   knit_flush_cache();
   puts("PASS: overlay scene stacking at 1x, 1.25x and 2x: tuck, tiled gaps, "
-       "floating over tiled, floating order, rounding, bar fabric on all four edges, menu card");
+       "floating over tiled, floating order, rounding, bar fabric on all four edges, menu card, "
+       "knitted titlebars");
   return 0;
 }

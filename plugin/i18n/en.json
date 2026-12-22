@@ -21,5 +21,6 @@
   "inactive.colour": "Colour",
   "inactive.dim": "Dim",
   "inactive.grey": "Grey",
-  "knitBar": "Knit this bar"
+  "knitBar": "Knit this bar",
+  "knitTitlebars": "Knit title bars"
 }

@@ -39,6 +39,10 @@ void sw_overlay_set_filter(struct sw_overlay *o, sw_overlay_filter filter, void 
 // Width and inactive look; radius still follows Hyprland's rounding.
 void sw_overlay_set_style(struct sw_overlay *o, struct sw_scene_style style);
 
+// Knit hyprbars titlebars over the plugin's own, in its colours and layout as
+// Hyprland reports them (see sw_scene_titlebar).
+void sw_overlay_set_titlebars(struct sw_overlay *o, bool on);
+
 // Redraw every output on the next frame, e.g. after apps.conf or the charts
 // changed, which no window event would report.
 void sw_overlay_redraw(struct sw_overlay *o);

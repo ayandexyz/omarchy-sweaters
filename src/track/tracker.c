@@ -1,6 +1,7 @@
 #include "track/tracker.h"
 
 #include <json-c/json.h>
+#include <regex.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -106,7 +107,8 @@ static bool has_titlebar(const struct sw_tracker *t, const struct sw_window *w) 
   const struct sw_hypr_options *o = &t->options;
   if (!o->bar_enabled || o->bar_height <= 0) return false;
   if (!o->bar_tag[0]) return true;           // stock hyprbars: every window
-  return w->floating && w->tagged;          // Omarchy: floating and tagged
+  // Omarchy: floating and tagged, but not the ones its rules keep bare.
+  return w->floating && w->tagged && !w->no_bar;
 }
 
 static struct sw_rect frame_of(const struct sw_tracker *t, const struct sw_window *w) {
@@ -215,6 +217,23 @@ static bool has_tag(json_object *o, const char *tag) {
   return false;
 }
 
+// The windows Omarchy's workspace-modes.lua gives `hyprbars:no_bar`, though
+// they carry the titlebar tag like every other: Chromium-family browsers draw
+// their own frame, and picture-in-picture and webcam overlays stay bare.
+// j/clients cannot tell, so the rules are mirrored here; Hyprland matches a
+// rule's class as a whole string. (The Hermes HUD is matched by title too,
+// which the tracker does not keep; it is a fullscreen-like overlay anyway.)
+#define SW_NO_BAR_CLASS "^(((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]icrosoft-edge" \
+                        "|Vivaldi-stable|helium)|WebcamOverlay-(small|medium|large))$"
+
+static bool omarchy_no_bar(json_object *o, const char *cls) {
+  static regex_t re;
+  static int compiled = 0;   // 1 ok, -1 failed
+  if (!compiled) compiled = regcomp(&re, SW_NO_BAR_CLASS, REG_EXTENDED | REG_NOSUB) == 0 ? 1 : -1;
+  if (has_tag(o, "pip")) return true;
+  return compiled > 0 && cls[0] && regexec(&re, cls, 0, NULL, 0) == 0;
+}
+
 static void read_client(const struct sw_tracker *t, json_object *o, struct sw_window *w) {
   w->address = parse_address(get_string(o, "address"));
   copy_str(w->cls, sizeof w->cls, get_string(o, "class"));
@@ -232,7 +251,9 @@ static void read_client(const struct sw_tracker *t, json_object *o, struct sw_wi
   w->hidden = get_bool(o, "hidden", false);
   w->mapped = get_bool(o, "mapped", true);
   w->tagged = has_tag(o, t->options.bar_tag);
+  w->no_bar = omarchy_no_bar(o, w->cls);
   w->frame = frame_of(t, w);
+  w->titlebar = has_titlebar(t, w);
 }
 
 bool sw_tracker_apply_clients(struct sw_tracker *t, const char *json, double now) {
@@ -374,6 +395,13 @@ const struct sw_bar *sw_tracker_bar(const struct sw_tracker *t, const char *moni
 // ---- options ----------------------------------------------------------------------------
 
 void sw_tracker_set_options(struct sw_tracker *t, const struct sw_hypr_options *o) {
+  // A new titlebar look (a theme switch recolours it) moves no window, but
+  // every knitted titlebar has to be drawn again.
+  bool restyled = t->options.bar_color != o->bar_color || t->options.bar_text != o->bar_text
+                  || t->options.bar_padding != o->bar_padding
+                  || t->options.bar_button_padding != o->bar_button_padding
+                  || t->options.bar_buttons_right != o->bar_buttons_right
+                  || t->options.bar_app_icon != o->bar_app_icon;
   t->options = *o;
   t->options_stale = false;
   unsigned *extra = calloc((size_t)t->count + 1, sizeof *extra);
@@ -384,6 +412,8 @@ void sw_tracker_set_options(struct sw_tracker *t, const struct sw_hypr_options *
     struct sw_rect f = frame_of(t, w);
     if (memcmp(&f, &w->frame, sizeof f) != 0 && extra) extra[i] = SW_CHANGE_GEOMETRY;
     w->frame = f;
+    w->titlebar = has_titlebar(t, w);
+    if (restyled && w->titlebar && extra) extra[i] |= SW_CHANGE_GEOMETRY;
   }
   t->clients_stale = true;
   refresh(t, extra);

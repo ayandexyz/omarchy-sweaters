@@ -179,6 +179,8 @@ omarchy-sweaters inactive dim       # unfocused windows: colour, dim or grey
 omarchy-sweaters bar on             # knit the Omarchy bar too; `bar off` to stop
 omarchy-sweaters bar on zigzag      # ...in its own pattern; `bar pattern none` for plain,
                                     # `bar pattern same` (the default) to follow `pattern`
+omarchy-sweaters titlebar off       # floating windows' titlebars plain; `on` (the
+                                    # default) knits them, buttons redrawn on the wool
 ```
 
 **Theme colours.** Every window is knitted in the current theme's accent, like

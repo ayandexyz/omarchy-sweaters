@@ -230,12 +230,19 @@ static void test_cli(void) {
   assert(!strstr(slurp(sw_settings_path()), "kitty"));
   assert(cli("app", "sideways", "kitty") == 2);
   assert(cli("apps", "off", NULL) == 0 && cli("app", "on", "firefox") == 0);
+  assert(strstr(slurp(sw_settings_path()), "titlebar = on"));      // knitted by default
+  assert(cli("titlebar", "off", NULL) == 0);
+  assert(strstr(slurp(sw_settings_path()), "titlebar = off"));
+  assert(cli("titlebar", "sideways", NULL) == 2 && cli("titlebar", NULL, NULL) == 0);
+  assert(strstr(slurp(sw_settings_path()), "titlebar = off"));     // unchanged by errors
   struct sw_settings s;
   sw_settings_init(&s);
   assert(sw_settings_load(&s));
   assert(s.enabled && s.width == 14.f && s.inactive == SW_INACTIVE_DIM);
   assert(!strcmp(s.pattern, "none") && !s.apps_on && sw_settings_app_on(&s, "firefox"));
+  assert(!s.titlebar);
   sw_settings_free(&s);
+  assert(cli("titlebar", "on", NULL) == 0);
   assert(cli("status", NULL, NULL) == 0 && cli("pattern", NULL, NULL) == 0);
   assert(cli("frobnicate", NULL, NULL) == -1);                    // not a command
   puts("PASS: commands edit settings.conf, reject bad values, leave the file intact");
@@ -276,11 +283,13 @@ static void test_bar_settings_and_theme(void) {
   assert(!strcmp(sw_settings_bar_chart(&s), "hearts"));
   snprintf(s.pattern, sizeof s.pattern, "by-app");
   snprintf(s.bar_pattern, sizeof s.bar_pattern, "same");
+  assert(s.titlebar);                              // on unless turned off
   int skipped = sw_settings_parse(&s,
+      "titlebar = off\ntitlebar = maybe\n"           // the bad line is skipped
       "bar = on\nbar-pattern = zigzag\nbar-restore = glassy\n"
       "bar-restore = sideways\n"        // not a bar background: never passed on
       "bar-pattern = two words\n");
-  assert(skipped == 2);
+  assert(skipped == 3 && !s.titlebar);
   assert(s.bar && !strcmp(s.bar_pattern, "zigzag") && !strcmp(s.bar_restore, "glassy"));
   char *text = sw_settings_format(&s);
   assert(strstr(text, "bar-restore = glassy"));
@@ -288,6 +297,7 @@ static void test_bar_settings_and_theme(void) {
   sw_settings_init(&back);
   assert(sw_settings_parse(&back, text) == 0);
   assert(back.bar && !strcmp(back.bar_pattern, "zigzag") && !strcmp(back.bar_restore, "glassy"));
+  assert(!back.titlebar);
   free(text);
   back.bar_restore[0] = '\0';
   text = sw_settings_format(&back);

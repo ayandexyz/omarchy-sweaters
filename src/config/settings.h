@@ -16,6 +16,7 @@
 //   on       = firefox        # (an `on` line matters when apps = off)
 //   bar      = off            # knit the Omarchy bar too
 //   bar-pattern = same        # same (follow `pattern`), none (plain) or a chart
+//   titlebar = on             # knit floating windows' titlebars (hyprbars)
 //
 // Per-app lines name the window's raw Wayland class, matched
 // case-insensitively, as `omarchy-sweaters --track` prints it: a Chromium
@@ -47,6 +48,7 @@ struct sw_settings {
   // The bar background (`omarchy bar background`) that `bar on` replaced
   // with "none", for `bar off` and uninstall to put back. Empty = untouched.
   char bar_restore[16];
+  bool titlebar;                // knit hyprbars titlebars, buttons redrawn on the wool
   struct sw_exception *exceptions;
   int exception_count, exception_cap;
 };

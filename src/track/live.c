@@ -69,6 +69,16 @@ static int option_int(const char *name, int fallback) {
   return r;
 }
 
+// A colour, 0xAARRGGBB. Hyprland sends it as a plain integer, and most are
+// past INT32_MAX, which json_object_get_int would clamp.
+static uint32_t option_color(const char *name, uint32_t fallback) {
+  json_object *root = get_option(name), *v;
+  uint32_t r = fallback;
+  if (root && json_object_object_get_ex(root, "int", &v)) r = (uint32_t)json_object_get_int64(v);
+  json_object_put(root);
+  return r;
+}
+
 static void option_str(const char *name, char *out, size_t cap) {
   json_object *root = get_option(name), *v;
   out[0] = '\0';
@@ -84,6 +94,15 @@ static void refresh_options(struct sw_tracker *t) {
   o.bar_enabled = option_int("plugin:hyprbars:enabled", 0) != 0;
   o.bar_height = o.bar_enabled ? option_int("plugin:hyprbars:bar_height", 0) : 0;
   option_str("plugin:hyprbars:workspace_tag", o.bar_tag, sizeof o.bar_tag);
+  // The fallbacks are the plugin's own defaults.
+  o.bar_color = option_color("plugin:hyprbars:bar_color", 0xff1f1f1fu);
+  o.bar_text = option_color("plugin:hyprbars:col.text", 0xffffffffu);
+  o.bar_padding = option_int("plugin:hyprbars:bar_padding", 7);
+  o.bar_button_padding = option_int("plugin:hyprbars:bar_button_padding", 5);
+  char align[16];
+  option_str("plugin:hyprbars:bar_buttons_alignment", align, sizeof align);
+  o.bar_buttons_right = strcmp(align, "left") != 0;
+  o.bar_app_icon = option_int("plugin:hyprbars:bar_app_icon", 0) != 0;
   sw_tracker_set_options(t, &o);
 }
 

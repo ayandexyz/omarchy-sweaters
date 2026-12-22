@@ -30,6 +30,7 @@ BarWidget {
   property string coloursValue: "theme"
   property string inactiveValue: "colour"
   property bool barKnitted: false
+  property bool titlebarsKnitted: true
 
   // From `omarchy-sweaters status`, refreshed whenever the card opens.
   // installed is false when the command printed nothing it recognised.
@@ -124,7 +125,8 @@ BarWidget {
   // settings.conf is `key = value` with # comments; missing keys keep the
   // daemon's defaults, so start from those on every read.
   function readSettings(text) {
-    let knitting = true, width = "12", pattern = "by-app", colours = "theme", look = "colour", bar = false
+    let knitting = true, width = "12", pattern = "by-app", colours = "theme", look = "colour", bar = false,
+        titlebar = true
     for (const raw of String(text || "").split("\n")) {
       const line = raw.replace(/#.*/, "").trim()
       const eq = line.indexOf("=")
@@ -137,6 +139,7 @@ BarWidget {
       else if (key === "colours" || key === "colors") colours = value.toLowerCase()
       else if (key === "inactive") look = value.toLowerCase().replace("gray", "grey").replace("color", "colour")
       else if (key === "bar") bar = /^(yes|true|on|1)$/i.test(value)
+      else if (key === "titlebar") titlebar = !/^(no|false|off|0)$/i.test(value)
     }
     root.knitting = knitting
     root.widthValue = width
@@ -144,6 +147,7 @@ BarWidget {
     root.coloursValue = colours
     root.inactiveValue = look
     root.barKnitted = bar
+    root.titlebarsKnitted = titlebar
   }
 
   // Only two lines matter: "daemon: running" and "focused: on <class>".
@@ -348,6 +352,31 @@ BarWidget {
           // `bar on` also makes this bar's background transparent so the
           // wool shows through; `bar off` puts the old background back.
           onToggled: root.sweaters(root.barKnitted ? "bar off" : "bar on")
+        }
+      }
+
+      // Floating windows' titlebars, buttons redrawn on the wool.
+      Item {
+        width: parent.width
+        height: Math.max(titlebarLabel.implicitHeight, titlebarSwitch.implicitHeight)
+
+        Text {
+          id: titlebarLabel
+          anchors.left: parent.left
+          anchors.verticalCenter: parent.verticalCenter
+          textFormat: Text.PlainText
+          text: strings.t("knitTitlebars")
+          color: Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+        ToggleSwitch {
+          id: titlebarSwitch
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          checked: root.titlebarsKnitted
+          foreground: Commons.Color.popups.text
+          onToggled: root.sweaters(root.titlebarsKnitted ? "titlebar off" : "titlebar on")
         }
       }
 
