@@ -19,7 +19,12 @@ void sw_settings_init(struct sw_settings *s) {
   snprintf(s->pattern, sizeof s->pattern, "by-app");
   s->inactive = SW_INACTIVE_COLOUR;
   s->apps_on = true;
-  snprintf(s->bar_pattern, sizeof s->bar_pattern, "none");
+  snprintf(s->bar_pattern, sizeof s->bar_pattern, "same");
+}
+
+const char *sw_settings_bar_chart(const struct sw_settings *s) {
+  if (strcmp(s->bar_pattern, "same") != 0) return s->bar_pattern;
+  return strcmp(s->pattern, "by-app") ? s->pattern : "none";
 }
 
 void sw_settings_free(struct sw_settings *s) {
@@ -203,7 +208,8 @@ char *sw_settings_format(const struct sw_settings *s) {
       "# Knit the Omarchy bar too. `omarchy-sweaters bar on` also makes the bar's\n"
       "# own background transparent so the wool shows, and `bar off` puts it back.\n"
       "bar = %s\n"
-      "# none (plain knit in the theme's bar colour, so text stays readable) or a chart.\n"
+      "# same (follow `pattern`; by-app knits plain), none (plain knit in the theme's\n"
+      "# bar colour, so text stays readable) or a chart.\n"
       "bar-pattern = %s\n"
       "%s%s%s"
       "\n"

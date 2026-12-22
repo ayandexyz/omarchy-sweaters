@@ -128,7 +128,8 @@ omarchy-sweaters pattern            # list patterns; `pattern zigzag` for all ap
                                     # `pattern by-app` for each app's own
 omarchy-sweaters inactive dim       # unfocused windows: colour, dim or grey
 omarchy-sweaters bar on             # knit the Omarchy bar too; `bar off` to stop
-omarchy-sweaters bar on zigzag      # ...in a pattern; `bar pattern none` for plain
+omarchy-sweaters bar on zigzag      # ...in its own pattern; `bar pattern none` for plain,
+                                    # `bar pattern same` (the default) to follow `pattern`
 ```
 
 **The knitted bar.** `bar on` makes the bar's own background transparent

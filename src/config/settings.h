@@ -14,7 +14,7 @@
 //   off      = kitty          # ...except these Wayland classes
 //   on       = firefox        # (an `on` line matters when apps = off)
 //   bar      = off            # knit the Omarchy bar too
-//   bar-pattern = none        # none (plain, in the theme's bar colour) or a chart
+//   bar-pattern = same        # same (follow `pattern`), none (plain) or a chart
 //
 // Per-app lines name the window's raw Wayland class, matched
 // case-insensitively, as `omarchy-sweaters --track` prints it: a Chromium
@@ -41,7 +41,7 @@ struct sw_settings {
   enum sw_inactive inactive;
   bool apps_on;                 // default for apps with no exception
   bool bar;                     // knit the Omarchy bar's background
-  char bar_pattern[64];         // "none" or a chart name
+  char bar_pattern[64];         // "same", "none" or a chart name
   // The bar background (`omarchy bar background`) that `bar on` replaced
   // with "none", for `bar off` and uninstall to put back. Empty = untouched.
   char bar_restore[16];
@@ -62,6 +62,10 @@ int sw_settings_parse(struct sw_settings *s, const char *text);
 char *sw_settings_format(const struct sw_settings *s);
 
 // Should a window of this class wear a sweater (ignoring `enabled`)?
+// The chart the bar knits: bar-pattern, with "same" following `pattern`.
+// by-app is plain there ("none"): the bar belongs to no app.
+const char *sw_settings_bar_chart(const struct sw_settings *s);
+
 bool sw_settings_app_on(const struct sw_settings *s, const char *cls);
 
 // Turn one class on or off. Returns true if anything changed. Exceptions that

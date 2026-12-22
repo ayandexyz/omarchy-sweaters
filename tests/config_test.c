@@ -237,7 +237,17 @@ static void test_cli(void) {
 static void test_bar_settings_and_theme(void) {
   struct sw_settings s;
   sw_settings_init(&s);
-  assert(!s.bar && !strcmp(s.bar_pattern, "none") && !s.bar_restore[0]);
+  assert(!s.bar && !strcmp(s.bar_pattern, "same") && !s.bar_restore[0]);
+  // same follows the window pattern; by-app is plain on the bar.
+  assert(!strcmp(sw_settings_bar_chart(&s), "none"));
+  snprintf(s.pattern, sizeof s.pattern, "zigzag");
+  assert(!strcmp(sw_settings_bar_chart(&s), "zigzag"));
+  snprintf(s.pattern, sizeof s.pattern, "none");
+  assert(!strcmp(sw_settings_bar_chart(&s), "none"));
+  snprintf(s.bar_pattern, sizeof s.bar_pattern, "hearts");
+  assert(!strcmp(sw_settings_bar_chart(&s), "hearts"));
+  snprintf(s.pattern, sizeof s.pattern, "by-app");
+  snprintf(s.bar_pattern, sizeof s.bar_pattern, "same");
   int skipped = sw_settings_parse(&s,
       "bar = on\nbar-pattern = zigzag\nbar-restore = glassy\n"
       "bar-restore = sideways\n"        // not a bar background: never passed on

@@ -24,7 +24,7 @@ const char *const sw_cli_usage =
   "  app on|off|toggle [CLASS]  one app; no CLASS = the focused window\n"
   "  apps on|off             every app, clearing per-app exceptions\n"
   "  bar on [PATTERN] | off  knit the Omarchy bar (plain, or a chart)\n"
-  "  bar pattern NAME        the bar's chart, or none for plain knit\n";
+  "  bar pattern NAME        the bar's chart, none for plain, same to follow pattern\n";
 
 static const char *const k_looks[] = { "colour", "dim", "grey" };
 
@@ -122,8 +122,8 @@ static int cmd_status(void) {
   printf("pattern:  %s\n", s.pattern);
   printf("inactive: %s\n", k_looks[s.inactive]);
   printf("bar:      %s%s%s\n", s.bar ? "knitted" : "off",
-         s.bar && strcmp(s.bar_pattern, "none") ? ", " : "",
-         s.bar && strcmp(s.bar_pattern, "none") ? s.bar_pattern : "");
+         s.bar && strcmp(sw_settings_bar_chart(&s), "none") ? ", " : "",
+         s.bar && strcmp(sw_settings_bar_chart(&s), "none") ? sw_settings_bar_chart(&s) : "");
   printf("apps:     %s by default\n", s.apps_on ? "on" : "off");
   for (int i = 0; i < s.exception_count; i++)
     printf("          %-3s %s\n", s.exceptions[i].on ? "on" : "off", s.exceptions[i].cls);
@@ -268,7 +268,7 @@ static int cmd_bar(int argc, char **argv) {
       sw_settings_free(&s);
       return 2;
     }
-    if (pattern && !known_pattern(pattern)) {
+    if (pattern && strcmp(pattern, "same") && !known_pattern(pattern)) {
       fprintf(stderr, "omarchy-sweaters: no pattern '%s'; `omarchy-sweaters pattern` lists them\n", pattern);
       sw_settings_free(&s);
       return 2;
@@ -306,8 +306,8 @@ static int cmd_bar(int argc, char **argv) {
   }
   char what[96];
   snprintf(what, sizeof what, "bar %s%s%s", s.bar ? "knitted" : "off",
-           strcmp(s.bar_pattern, "none") ? ", " : "",
-           strcmp(s.bar_pattern, "none") ? s.bar_pattern : "");
+           strcmp(sw_settings_bar_chart(&s), "none") ? ", " : "",
+           strcmp(sw_settings_bar_chart(&s), "none") ? sw_settings_bar_chart(&s) : "");
   return save(&s, what);
 }
 

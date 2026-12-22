@@ -113,11 +113,12 @@ static void apply_pattern(const struct sw_settings *s) {
 // while paused, like every sweater.
 static void apply_bar(struct daemon *d) {
   const struct sw_settings *s = &d->settings;
+  const char *name = sw_settings_bar_chart(s);
   int chart = -1;
-  if (strcmp(s->bar_pattern, "none") != 0) {
-    chart = knit_chart_index(s->bar_pattern);
+  if (strcmp(name, "none") != 0) {
+    chart = knit_chart_index(name);
     if (chart < 0)
-      fprintf(stderr, "omarchy-sweaters: no bar pattern '%s'; knitting it plain\n", s->bar_pattern);
+      fprintf(stderr, "omarchy-sweaters: no bar pattern '%s'; knitting it plain\n", name);
   }
   bool on = s->enabled && s->bar;
   if (on && !d->yarn_known) choose_yarn(d);
