@@ -38,8 +38,13 @@ BarWidget {
   property string focusedClass: ""
   property bool focusedOn: true
 
+  // Every chart `omarchy-sweaters pattern` lists, read when "All patterns"
+  // opens: the collection and the user's own PNGs.
+  property bool allOpen: false
+  property var allPatterns: []
+
   property bool popupOpen: false
-  function close() { popupOpen = false }
+  function close() { popupOpen = false; allOpen = false }
 
   readonly property string settingsPath:
     (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config")
@@ -50,6 +55,8 @@ BarWidget {
   // ~250 bytes.
   readonly property int maxSettingsBytes: 16384
   readonly property int maxStatusBytes: 4096
+  readonly property int maxPatternsBytes: 16384
+  readonly property int maxPatterns: 256
   property bool settingsStale: false
 
   // Bytes, not UTF-16 units, so a multibyte file cannot slip one past.
@@ -74,6 +81,45 @@ BarWidget {
   function sweaters(args) {
     root.bar.run("omarchy-sweaters " + args)
   }
+
+  // A chart name is the stem of a PNG the user may have dropped in, so it is
+  // held to a plain shape, must be one the program just listed, and goes as
+  // its own argument with no shell reading it.
+  readonly property var chartName: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+  function setPattern(name) {
+    if (!root.chartName.test(name) || root.allPatterns.indexOf(name) < 0) return
+    Util.execArgv(["omarchy-sweaters", "pattern", name])
+  }
+
+  // `omarchy-sweaters pattern` prints "  name   note" lines, the current one
+  // starred. by-app and none have their own buttons above.
+  function readPatterns(text) {
+    if (root.byteLength(text) > root.maxPatternsBytes) return
+    const names = []
+    for (const line of String(text || "").split("\n")) {
+      const name = line.replace(/^[*\s]+/, "").split(/\s+/)[0]
+      if (!name || name === "by-app" || name === "none") continue
+      if (root.chartName.test(name) && names.indexOf(name) < 0) names.push(name)
+      if (names.length >= root.maxPatterns) break
+    }
+    root.allPatterns = names
+  }
+
+  // atelier-claude reads "Claude", candy-stripe "Candy stripe"; brands whose
+  // spelling a capital letter cannot guess are named outright.
+  readonly property var brandNames: ({
+    "vscode": "VS Code", "chatgpt": "ChatGPT", "powerpoint": "PowerPoint",
+    "whatsapp": "WhatsApp"
+  })
+  function patternLabel(name) {
+    const stem = name.replace(/^atelier-/, "")
+    if (root.brandNames[stem]) return root.brandNames[stem]
+    const words = stem.replace(/[-_.]+/g, " ")
+    return words.charAt(0).toUpperCase() + words.slice(1)
+  }
+  function isAppSweater(name) { return name.indexOf("atelier-") === 0 }
+
+  onAllOpenChanged: if (allOpen && !patternsProcess.running) patternsProcess.running = true
 
   // settings.conf is `key = value` with # comments; missing keys keep the
   // daemon's defaults, so start from those on every read.
@@ -123,7 +169,10 @@ BarWidget {
     root.focusedOn = on
   }
 
-  onPopupOpenChanged: if (popupOpen && !statusProcess.running) statusProcess.running = true
+  onPopupOpenChanged: {
+    if (!popupOpen) allOpen = false
+    else if (!statusProcess.running) statusProcess.running = true
+  }
 
   Component.onCompleted: root.loadSettings()
 
@@ -162,6 +211,18 @@ BarWidget {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.readStatus(text)
+    }
+  }
+
+  // Capped and fixed like the status read above.
+  Process {
+    id: patternsProcess
+    running: false
+    command: ["timeout", "-k", "1", "3", "sh", "-c",
+              "omarchy-sweaters pattern 2>/dev/null | head -c " + (root.maxPatternsBytes + 1)]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.readPatterns(text)
     }
   }
 
@@ -315,6 +376,74 @@ BarWidget {
         value: root.patternValue
         foreground: Commons.Color.popups.text
         onChanged: function(v) { if (root.patterns.indexOf(v) >= 0) root.sweaters("pattern " + v) }
+      }
+
+      // The rest of the collection, and the user's own charts. Names the
+      // quick row does not show are named here, so the choice stays visible.
+      Button {
+        width: parent.width
+        bordered: true
+        leftAlign: true
+        foreground: Commons.Color.popups.text
+        selected: root.allOpen
+        text: (root.allOpen ? "▾ " : "▸ ") + strings.t("pattern.all")
+              + (root.patterns.indexOf(root.patternValue) < 0
+                 ? " · " + root.patternLabel(root.patternValue) : "")
+        onClicked: root.allOpen = !root.allOpen
+      }
+
+      Flickable {
+        id: allList
+        width: parent.width
+        visible: root.allOpen
+        height: visible ? Math.min(allColumn.implicitHeight, Style.space(240)) : 0
+        contentHeight: allColumn.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+
+        Column {
+          id: allColumn
+          width: allList.width
+          spacing: Style.space(6)
+
+          Repeater {
+            // Two shelves: plain patterns, then a sweater for each app.
+            model: [
+              { title: strings.t("pattern.patterns"), apps: false },
+              { title: strings.t("pattern.apps"), apps: true }
+            ]
+            delegate: Column {
+              id: shelf
+              required property var modelData
+              width: allColumn.width
+              spacing: Style.space(4)
+              readonly property var names:
+                root.allPatterns.filter(n => root.isAppSweater(n) === shelf.modelData.apps)
+              visible: names.length > 0
+
+              PanelSectionHeader {
+                text: shelf.modelData.title
+                foreground: Commons.Color.popups.text
+              }
+              Flow {
+                width: parent.width
+                spacing: Style.space(4)
+                Repeater {
+                  model: shelf.names
+                  delegate: Button {
+                    required property string modelData
+                    bordered: true
+                    foreground: Commons.Color.popups.text
+                    fontSize: Style.font.bodySmall
+                    text: root.patternLabel(modelData)
+                    selected: modelData === root.patternValue
+                    onClicked: root.setPattern(modelData)
+                  }
+                }
+              }
+            }
+          }
+        }
       }
 
       PanelSectionHeader {
