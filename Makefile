@@ -88,7 +88,7 @@ TEST_CFLAGS := $(ALL_CFLAGS) -Itests
 SAN_FLAGS   := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
 OUTPUTS     := outputs
 
-.PHONY: all clean check-deps core preview catalogue bench test install uninstall
+.PHONY: all clean check-deps core preview catalogue bench test install uninstall icons
 .DEFAULT_GOAL := all
 
 all: $(BIN) $(PREVIEW)
@@ -129,11 +129,16 @@ test: $(PREVIEW) $(COLL_TEST) $(TRACK_TEST) $(SCENE_TEST) $(CONFIG_TEST)
 	$(SCENE_TEST)
 	$(CONFIG_TEST)
 	tests/install_test.sh
+	python3 -I scripts/knit-icons.py --self-test
 
 # For the current user, no sudo: ~/.local/bin, a systemd user unit, and the
 # bar widget. See the scripts for exactly what goes where.
 install:
 	scripts/install.sh
+
+# Opt-in: knit Omarchy's app icons into a set of your own and switch to it.
+icons:
+	scripts/install-icons.sh
 
 uninstall:
 	scripts/uninstall.sh

@@ -72,6 +72,16 @@ fi
 if [[ -L $target && $(readlink "$target") == */omarchy-sweaters/plugin ]]; then
   rm -f "$target"
 fi
+# The knitted icon set (scripts/install-icons.sh), only if it is ours; while
+# in use, Papercraft goes back first so no app is left without an icon.
+icons="$CONFIG/omarchy/icons/knitted"
+if [[ -e $icons/.omarchy-sweaters ]]; then
+  if command -v "$OMARCHY" >/dev/null && [[ $("$OMARCHY" icons current --id 2>/dev/null) == knitted ]]; then
+    "$OMARCHY" icons set papercraft >/dev/null 2>&1 || true
+  fi
+  rm -rf "$icons"
+  say "removed the knitted icons"
+fi
 gone "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-sweaters" || true
 gone "$BINDIR/omarchy-sweaters" || true
 [[ -n ${XDG_RUNTIME_DIR:-} ]] && { gone "$XDG_RUNTIME_DIR/omarchy-sweaters.lock" || true; }

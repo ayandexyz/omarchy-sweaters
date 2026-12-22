@@ -73,6 +73,17 @@ Your settings live in `~/.config/omarchy-sweaters/`, made on first run.
 Running `make install` again upgrades in place. Logs:
 `journalctl --user -u omarchy-sweaters`.
 
+Knitted app icons too, if you like (opt-in):
+
+```sh
+make icons            # knits Omarchy's Papercraft icons, then: omarchy icons set knitted
+```
+
+They keep the theme's colour roles, so every theme switch recolours them. The
+knit reads in the dock and app grid; the menu's 18 px icons are too small for
+stitches to show. Rerun after an Omarchy update to knit new icons;
+`omarchy icons set papercraft` puts the flat ones back.
+
 To remove it:
 
 ```sh
