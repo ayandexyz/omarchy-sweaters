@@ -38,9 +38,10 @@ struct sw_bar_colours {
 
 // ---- the theme's yarns ---------------------------------------------------------
 //
-// With `colours = theme`, every built-in colour is swapped for its closest
-// relative in the theme's colors.toml, so apps stay distinct (a red app takes
-// the theme's red) while the whole desktop shares one palette.
+// With `colours = theme`, every window is knitted in the theme's accent, like
+// Omarchy's own window border, and a pattern's colours are swapped for their
+// closest relatives in the theme's colors.toml. (Matching each app's yarn that
+// way was tried: VS Code's blue came out lavender on the all-warm ristretto.)
 
 // Knit from this colors.toml text; NULL, or one with no colours, goes back to
 // the original yarns. Drops cached tiles; the caller redraws.
@@ -52,8 +53,8 @@ void sw_theme_use_palette(bool on);
 // Identifies the palette in use, for cache keys; 0 for the original yarns.
 uint32_t sw_theme_palette_id(void);
 
-// The theme's yarn for a window. Never the theme background, which would
-// vanish against the windows. Unchanged when no palette is set.
+// The theme's yarn for a window: its accent, or `colour` unchanged when no
+// palette is set or it names no accent.
 uint32_t sw_theme_yarn(uint32_t colour);
 
 // The theme's yarn for a chart colour, kept visible over `base`.

@@ -243,12 +243,10 @@ static void test_cli(void) {
 
 // Built-in colours swapped for the theme's, on a dark palette and none.
 static void test_theme_yarns(void) {
-  sw_theme_set_palette("background = \"#2e3440\"\nforeground = \"#d8dee9\"\n"
+  sw_theme_set_palette("accent = \"#88c0d0\"\nbackground = \"#2e3440\"\nforeground = \"#d8dee9\"\n"
                        "red = \"#bf616a\"\ngreen = \"#a3be8c\"\nblue = \"#81a1c1\"\n");
-  assert(sw_theme_yarn(0xffe64e70u) == 0xffbf616au);          // Music: red
-  assert(sw_theme_yarn(0xff497641u) == 0xffa3be8cu);          // Spotify: green
-  assert(sw_theme_yarn(0xff2877ebu) == 0xff81a1c1u);          // Zoom: blue
-  assert(sw_theme_yarn(0xff2e3440u) != 0xff2e3440u);          // never the background
+  assert(sw_theme_yarn(0xffe64e70u) == 0xff88c0d0u);          // every app: the accent
+  assert(sw_theme_yarn(0xff497641u) == 0xff88c0d0u);
   assert(sw_theme_contrast(KNIT_CREAM, 0xffbf616au) == 0xffd8dee9u);
   uint32_t on_pale = sw_theme_contrast(KNIT_CREAM, 0xffd8dee9u);
   assert(on_pale != 0xffd8dee9u);                             // still shows on a pale yarn
@@ -256,11 +254,12 @@ static void test_theme_yarns(void) {
   uint32_t id = sw_theme_palette_id();
   sw_theme_set_palette("background = \"#000000\"\nred = \"#ff0000\"\n");
   assert(sw_theme_palette_id() != id && id);
+  assert(sw_theme_yarn(0xffe64e70u) == 0xffe64e70u);          // names no accent
   sw_theme_set_palette(NULL);                                 // no theme: originals
   assert(sw_theme_yarn(0xffe64e70u) == 0xffe64e70u);
   assert(!g_knit_contrast && !sw_theme_palette_id());
   assert(sw_theme_contrast(KNIT_CREAM, 0xffbf616au) == KNIT_CREAM);
-  puts("PASS: yarns and chart colours take the theme's closest, visible colours");
+  puts("PASS: yarns take the theme's accent, chart colours its closest visible ones");
 }
 
 static void test_bar_settings_and_theme(void) {

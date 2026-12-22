@@ -193,12 +193,11 @@ static uint32_t mix(uint32_t a, uint32_t b, double t) {
 
 // ---- the theme's yarns ---------------------------------------------------------
 
-// The background comes first so that sw_theme_yarn can skip it.
 static const char *const k_yarns[] = {
-  "background", "foreground", "muted", "accent", "red", "orange", "yellow",
+  "accent", "background", "foreground", "muted", "red", "orange", "yellow",
   "green", "cyan", "blue", "magenta", "brown",
 };
-enum { YARNS = sizeof k_yarns / sizeof *k_yarns };
+enum { ACCENT = 0, YARNS = sizeof k_yarns / sizeof *k_yarns };
 static uint32_t g_palette[YARNS];   // 0 = the theme does not name it
 static bool g_palette_on;
 
@@ -216,7 +215,7 @@ void sw_theme_set_palette(const char *colors_toml) {
   memset(g_palette, 0, sizeof g_palette);
   g_palette_on = false;
   for (int i = 0; i < YARNS; i++)
-    if (find_colour(colors_toml, "", k_yarns[i], &g_palette[i]) && i > 0) g_palette_on = true;
+    if (find_colour(colors_toml, "", k_yarns[i], &g_palette[i])) g_palette_on = true;
   g_knit_contrast = g_palette_on ? sw_theme_contrast : NULL;
   knit_flush_cache();
 }
@@ -236,13 +235,7 @@ uint32_t sw_theme_palette_id(void) {
 }
 
 uint32_t sw_theme_yarn(uint32_t colour) {
-  uint32_t best = colour;
-  double best_d = INFINITY;
-  for (int i = 1; g_palette_on && i < YARNS; i++) {
-    double d = distance(colour, g_palette[i]);
-    if (g_palette[i] && d < best_d) { best = g_palette[i]; best_d = d; }
-  }
-  return best;
+  return g_palette[ACCENT] ? g_palette[ACCENT] : colour;
 }
 
 uint32_t sw_theme_contrast(uint32_t colour, uint32_t base) {

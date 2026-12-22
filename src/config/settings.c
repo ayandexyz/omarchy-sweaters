@@ -207,7 +207,7 @@ char *sw_settings_format(const struct sw_settings *s) {
       "# by-app (each app's own sweater), none (plain knit), or one chart for\n"
       "# every app: `omarchy-sweaters pattern` lists them.\n"
       "pattern = %s\n"
-      "# theme (yarns from the Omarchy theme, following every switch) or app (each\n"
+      "# theme (the Omarchy theme's accent, following every switch) or app (each\n"
       "# app's original colours). Colours you set in apps.conf are always kept.\n"
       "colours = %s\n"
       "# Unfocused windows: colour, dim or grey.\n"

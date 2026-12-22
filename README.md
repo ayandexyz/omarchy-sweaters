@@ -168,10 +168,10 @@ omarchy-sweaters bar on zigzag      # ...in its own pattern; `bar pattern none` 
                                     # `bar pattern same` (the default) to follow `pattern`
 ```
 
-**Theme colours.** Each app's yarn, and the pattern's, is swapped for its
-closest relative in the current theme's `colors.toml`: a red app takes the
-theme's red, so apps stay distinct within the theme's own palette. Switching
-theme re-knits everything at once. Colours you set in `apps.conf` and your own
+**Theme colours.** Every window is knitted in the current theme's accent, like
+Omarchy's own window border, and the pattern's colours are swapped for their
+closest relatives in the theme's `colors.toml`. Switching theme re-knits
+everything at once. Colours you set in `apps.conf` and your own
 chart PNGs are kept exactly as written.
 
 **The knitted bar.** `bar on` makes the bar's own background transparent
