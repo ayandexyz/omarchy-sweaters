@@ -238,6 +238,10 @@ static const struct collection_chart k_collection[] = {
       "a....aa....a", "aa........aa", ".aa......aa.",
       "..aa....aa..", "...aa..aa...", "....aaaa...." },
     { 0xfff6f0deu } },   // cream; a pale app gets a deeper shade (autoyarn.m)
+  { "plus", {
+      ".....", "..a..", ".aaa.",
+      "..a..", ".....", "....." },
+    { 0xfff6f0deu } },   // small cream crosses, close together: + + +
 };
 
 // Solid patches finish patterns that otherwise collide at the mitre.

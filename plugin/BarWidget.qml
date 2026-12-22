@@ -65,7 +65,7 @@ BarWidget {
   // The commands' own vocabularies. A value only ever reaches a shell
   // command after matching one of these, never from a file or another process.
   readonly property var widths: ["6", "8", "12", "14", "18", "28"]
-  readonly property var patterns: ["by-app", "zigzag", "none"]
+  readonly property var patterns: ["by-app", "zigzag", "plus", "none"]
   readonly property var colourSources: ["theme", "app"]
   readonly property var looks: ["colour", "dim", "grey"]
 
@@ -309,6 +309,7 @@ BarWidget {
         options: [
           { value: "by-app", label: strings.t("pattern.byApp") },
           { value: "zigzag", label: strings.t("pattern.zigzag") },
+          { value: "plus", label: strings.t("pattern.plus") },
           { value: "none", label: strings.t("pattern.none") }
         ]
         value: root.patternValue
