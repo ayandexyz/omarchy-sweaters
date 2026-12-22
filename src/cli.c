@@ -1,5 +1,7 @@
 #include "cli.h"
 
+#include <cairo.h>
+#include <dirent.h>
 #include <errno.h>
 #include <json-c/json.h>
 #include <math.h>
@@ -7,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -14,6 +17,7 @@
 #include "daemon.h"
 #include "hypr/ipc.h"
 #include "knit/chart.h"
+#include "overlay/scene.h"
 
 const char *const sw_cli_usage =
   "  status                  show the settings and whether the daemon runs\n"
@@ -24,7 +28,9 @@ const char *const sw_cli_usage =
   "  app on|off|toggle [CLASS]  one app; no CLASS = the focused window\n"
   "  apps on|off             every app, clearing per-app exceptions\n"
   "  bar on [PATTERN] | off  knit the Omarchy bar (plain, or a chart)\n"
-  "  bar pattern NAME        the bar's chart, none for plain, same to follow pattern\n";
+  "  bar pattern NAME        the bar's chart, none for plain, same to follow pattern\n"
+  "  knit-card W H SCALE RADIUS YARN FABRIC\n"
+  "                          render the knitted menu card; prints PNG BAND\n";
 
 static const char *const k_looks[] = { "colour", "dim", "grey" };
 
@@ -311,6 +317,131 @@ static int cmd_bar(int argc, char **argv) {
   return save(&s, what);
 }
 
+// ---- the knitted menu card -------------------------------------------------------
+
+static bool parse_hex(const char *s, uint32_t *out) {
+  if (strlen(s) != 7 || s[0] != '#') return false;
+  char *end;
+  unsigned long v = strtoul(s + 1, &end, 16);
+  if (*end) return false;
+  *out = 0xff000000u | (uint32_t)v;
+  return true;
+}
+
+static bool parse_num(const char *s, double lo, double hi, double *out) {
+  char *end;
+  double v = strtod(s, &end);
+  if (end == s || *end || !(v >= lo && v <= hi)) return false;
+  *out = v;
+  return true;
+}
+
+// $XDG_CACHE_HOME/omarchy-sweaters/cards, made if missing.
+static const char *cards_dir(void) {
+  static char dir[1024];
+  const char *cache = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
+  if (cache && *cache) snprintf(dir, sizeof dir, "%s/omarchy-sweaters", cache);
+  else snprintf(dir, sizeof dir, "%s/.cache/omarchy-sweaters", home ? home : ".");
+  mkdir(dir, 0755);
+  strncat(dir, "/cards", sizeof dir - strlen(dir) - 1);
+  mkdir(dir, 0755);
+  return dir;
+}
+
+// The card is redrawn for every size the menu takes, so old ones pile up.
+// ponytail: past 128 cards the whole folder goes, an LRU if that ever shows.
+static void prune_cards(const char *dir) {
+  DIR *d = opendir(dir);
+  if (!d) return;
+  int n = 0;
+  struct dirent *e;
+  while ((e = readdir(d))) n += e->d_name[0] != '.';
+  if (n > 128) {
+    rewinddir(d);
+    char path[1300];
+    while ((e = readdir(d))) {
+      if (e->d_name[0] == '.') continue;
+      snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+      unlink(path);
+    }
+  }
+  closedir(d);
+}
+
+// Draws the card the menu is about to show, or finds it already drawn, and
+// prints "PATH BAND" (BAND = the sweater's width, logical px, for placing the
+// image around the card). Prints nothing while paused: the menu keeps its
+// own look.
+static int cmd_knit_card(int argc, char **argv) {
+  double w, h, scale, radius;
+  uint32_t yarn, fabric;
+  if (argc != 7 || !parse_num(argv[1], 1, 8192, &w) || !parse_num(argv[2], 1, 8192, &h)
+      || !parse_num(argv[3], 0.5, 4, &scale) || !parse_num(argv[4], 0, 256, &radius)
+      || !parse_hex(argv[5], &yarn) || !parse_hex(argv[6], &fabric)) {
+    fprintf(stderr, "usage: omarchy-sweaters knit-card W H SCALE RADIUS #YARN #FABRIC\n");
+    return 2;
+  }
+  struct sw_settings s;
+  if (load(&s)) return 1;
+  bool on = s.enabled;
+  float band = s.width;
+  // The window pattern, as a bar set to `same` follows it: by-app is plain.
+  char name[64];
+  snprintf(name, sizeof name, "%s", strcmp(s.pattern, "by-app") ? s.pattern : "none");
+  sw_settings_free(&s);
+  if (!on) return 0;
+
+  char key[256];
+  snprintf(key, sizeof key, "%g %g %g %g %08x %08x %g %s", w, h, scale, radius,
+           yarn, fabric, (double)band, name);
+  uint64_t hash = 1469598103934665603ull;   // FNV-1a
+  for (const char *k = key; *k; k++) hash = (hash ^ (unsigned char)*k) * 1099511628211ull;
+  const char *dir = cards_dir();
+  char path[1100], tmp[1120];
+  snprintf(path, sizeof path, "%s/%016llx.png", dir, (unsigned long long)hash);
+  if (access(path, R_OK) == 0) {
+    printf("%s %g\n", path, (double)band);
+    return 0;
+  }
+  prune_cards(dir);
+
+  knit_charts_load(sw_charts_dir());
+  int chart = strcmp(name, "none") ? knit_chart_index(name) : -1;
+  float cw = (float)w + 2 * band, ch = (float)h + 2 * band;
+  int pw = (int)lround(cw * scale), ph = (int)lround(ch * scale);
+  cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pw, ph);
+  if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) return 1;
+  CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+  CGContextRef c = CGBitmapContextCreate(cairo_image_surface_get_data(surface), pw, ph, 8,
+      (size_t)cairo_image_surface_get_stride(surface), cs,
+      kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Host);
+  CGColorSpaceRelease(cs);
+  if (!c) {
+    cairo_surface_destroy(surface);
+    return 1;
+  }
+  // Logical, y-down, as the overlay draws.
+  CGContextClearRect(c, CGRectMake(0, 0, pw, ph));
+  CGContextScaleCTM(c, (float)pw / cw, (float)ph / ch);
+  CGContextTranslateCTM(c, 0, ch);
+  CGContextScaleCTM(c, 1, -1);
+  sw_scene_draw_card(c, (float)w, (float)h, band, (float)radius, yarn, fabric, chart);
+  CGContextRelease(c);
+  cairo_surface_mark_dirty(surface);
+  // Written aside and renamed, so the menu never reads half a PNG.
+  snprintf(tmp, sizeof tmp, "%s.%d.tmp", path, (int)getpid());
+  bool ok = cairo_surface_write_to_png(surface, tmp) == CAIRO_STATUS_SUCCESS
+            && rename(tmp, path) == 0;
+  cairo_surface_destroy(surface);
+  if (!ok) {
+    unlink(tmp);
+    fprintf(stderr, "omarchy-sweaters: cannot write %s\n", path);
+    return 1;
+  }
+  printf("%s %g\n", path, (double)band);
+  return 0;
+}
+
 int sw_cli_run(int argc, char **argv) {
   const char *c = argv[0];
   if (!strcmp(c, "status")) return cmd_status();
@@ -323,5 +454,6 @@ int sw_cli_run(int argc, char **argv) {
   if (!strcmp(c, "app")) return cmd_app(argc, argv);
   if (!strcmp(c, "apps")) return cmd_apps(argc, argv);
   if (!strcmp(c, "bar")) return cmd_bar(argc, argv);
+  if (!strcmp(c, "knit-card")) return cmd_knit_card(argc, argv);
   return -1;
 }

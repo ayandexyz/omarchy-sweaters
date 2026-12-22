@@ -90,3 +90,26 @@ void sw_scene_draw_bar(CGContextRef c, float w, float h, enum sw_bar_edge edge,
   }
   CGContextRestoreGState(c);
 }
+
+void sw_scene_draw_card(CGContextRef c, float w, float h, float band, float radius,
+                        uint32_t yarn, uint32_t fabric, int chart) {
+  if (w <= 0 || h <= 0) return;
+  CGRect card = CGRectMake(band, band, w, h);
+  // Fabric in bar-high rows, so its stitches are the bar's size however tall
+  // the card is; one band as tall as the card would knit giant stitches.
+  const float row = 24.f;
+  CGContextSaveGState(c);
+  CGPathRef shape = CGPathCreateWithRoundedRect(card, radius, radius, NULL);
+  CGContextAddPath(c, shape);
+  CGContextClip(c);
+  CFRelease(shape);
+  for (float y = 0; y < h; y += row) {
+    CGContextSaveGState(c);
+    CGContextTranslateCTM(c, band, band + y);
+    sw_scene_draw_bar(c, w, row, SW_BAR_TOP, fabric, chart);
+    CGContextRestoreGState(c);
+  }
+  CGContextRestoreGState(c);
+  // Not sw_scene_draw: that erases the window's content, here the fabric.
+  if (band > 0) knit_draw(c, card, radius, band, yarn, chart, 0.f, SW_SCENE_TUCK);
+}

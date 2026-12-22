@@ -88,7 +88,7 @@ TEST_CFLAGS := $(ALL_CFLAGS) -Itests
 SAN_FLAGS   := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
 OUTPUTS     := outputs
 
-.PHONY: all clean check-deps core preview catalogue bench test install uninstall icons
+.PHONY: all clean check-deps core preview catalogue bench test install uninstall icons menu
 .DEFAULT_GOAL := all
 
 all: $(BIN) $(PREVIEW)
@@ -139,6 +139,10 @@ install:
 # Opt-in: knit Omarchy's app icons into a set of your own and switch to it.
 icons:
 	scripts/install-icons.sh
+
+# Opt-in: knit the Omarchy menu's card (Super + Space).
+menu:
+	scripts/install-menu.sh
 
 uninstall:
 	scripts/uninstall.sh

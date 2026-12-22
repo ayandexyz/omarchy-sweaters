@@ -186,6 +186,30 @@ static void test_bar_fabric(void) {
   CGContextRelease(c);
 }
 
+// The menu card: fabric fills the rounded card, a band rings it, and the
+// corners outside the band's rounding stay clear.
+static void test_card(void) {
+  const float w = 200, h = 150, band = 12, radius = 8;
+  CGContextRef c = canvas();
+  sw_scene_draw_card(c, w, h, band, radius, 0xff81a1c1u, 0xff2e3440u, knit_chart_index("zigzag"));
+  for (float y = band + radius; y < band + h - radius; y += 7)
+    for (float x = band + radius; x < band + w - radius; x += 7) {
+      uint32_t p = pixel(c, x, y);
+      assert((p >> 24) == 255);
+      assert(((p >> 8) & 255) < 120);         // dark fabric, chart tone on tone
+    }
+  double blue = 0; int n = 0;
+  for (float x = band + 20; x < band + w - 20; x += 3) {   // the top band
+    uint32_t p = pixel(c, x, band / 2);
+    assert((p >> 24) == 255);
+    blue += p & 255; n++;
+  }
+  assert(blue / n > 120);                      // knitted in the light yarn
+  assert(alpha(c, 0.5f, 0.5f) == 0);           // outside the rounded band
+  assert(alpha(c, band + w / 2, band + h + band + 4) == 0);   // below it
+  CGContextRelease(c);
+}
+
 int main(void) {
   knit_charts_load(NULL);
   const float scales[] = { 1.f, 1.25f, 2.f };
@@ -197,9 +221,10 @@ int main(void) {
     test_floating_order();
     test_rounded_and_empty();
     test_bar_fabric();
+    test_card();
   }
   knit_flush_cache();
   puts("PASS: overlay scene stacking at 1x, 1.25x and 2x: tuck, tiled gaps, "
-       "floating over tiled, floating order, rounding, bar fabric on all four edges");
+       "floating over tiled, floating order, rounding, bar fabric on all four edges, menu card");
   return 0;
 }

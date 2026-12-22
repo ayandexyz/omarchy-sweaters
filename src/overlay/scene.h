@@ -63,3 +63,10 @@ enum sw_bar_edge { SW_BAR_TOP, SW_BAR_BOTTOM, SW_BAR_LEFT, SW_BAR_RIGHT };
 // window sweaters, cut to the bar.
 void sw_scene_draw_bar(CGContextRef c, float w, float h, enum sw_bar_edge edge,
                        uint32_t color, int chart);
+
+// A knitted card for the Omarchy menu, on a (w + 2 band) x (h + 2 band)
+// canvas with the card at (band, band): fabric in `fabric` yarn filling the
+// rounded card, its chart tone on tone as on the bar, and a sweater band in
+// `yarn` around it, as a focused window wears one.
+void sw_scene_draw_card(CGContextRef c, float w, float h, float band, float radius,
+                        uint32_t yarn, uint32_t fabric, int chart);

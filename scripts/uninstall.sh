@@ -72,6 +72,19 @@ fi
 if [[ -L $target && $(readlink "$target") == */omarchy-sweaters/plugin ]]; then
   rm -f "$target"
 fi
+# The knitted menu (scripts/install-menu.sh). Disabling and deleting the
+# clone is all it takes: the shell goes back to Omarchy's own menu.
+menu="$PLUGINS/io.github.ayandexyz.knitted-menu"
+if [[ -d $menu ]] && grep -qs '"id": "io.github.ayandexyz.knitted-menu"' "$menu/manifest.json"; then
+  if command -v "$OMARCHY" >/dev/null; then
+    "$OMARCHY" plugin disable io.github.ayandexyz.knitted-menu >/dev/null 2>&1 || true
+  fi
+  rm -rf "$menu"
+  "${SW_OMARCHY_SHELL:-omarchy-shell}" shell rescanPlugins >/dev/null 2>&1 || true
+  say "removed the knitted menu"
+fi
+rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-sweaters"
+
 # The knitted icon set (scripts/install-icons.sh), only if it is ours; while
 # in use, Papercraft goes back first so no app is left without an icon.
 icons="$CONFIG/omarchy/icons/knitted"

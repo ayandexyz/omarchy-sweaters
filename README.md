@@ -84,6 +84,19 @@ knit reads in the dock and app grid; the menu's 18 px icons are too small for
 stitches to show. Rerun after an Omarchy update to knit new icons;
 `omarchy icons set papercraft` puts the flat ones back.
 
+And a knitted menu (Super + Space), also opt-in:
+
+```sh
+make menu             # after make install
+```
+
+The menu's card becomes knitted fabric in the theme's menu colour with a
+sweater in its accent, following your pattern and width, and falls back to
+the stock card while the sweaters are paused. It is a copy of Omarchy's own
+menu with two small edits, so rerun `make menu` after an Omarchy update to
+keep the menu current; if Omarchy's menu has changed too much, it says so and
+changes nothing. Uninstalling gives Omarchy's menu back.
+
 To remove it:
 
 ```sh
