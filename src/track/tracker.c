@@ -218,13 +218,18 @@ static bool has_tag(json_object *o, const char *tag) {
 }
 
 // The windows Omarchy's workspace-modes.lua gives `hyprbars:no_bar`, though
-// they carry the titlebar tag like every other: Chromium-family browsers draw
-// their own frame, and picture-in-picture and webcam overlays stay bare.
-// j/clients cannot tell, so the rules are mirrored here; Hyprland matches a
-// rule's class as a whole string. (The Hermes HUD is matched by title too,
-// which the tracker does not keep; it is a fullscreen-like overlay anyway.)
-#define SW_NO_BAR_CLASS "^(((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]icrosoft-edge" \
-                        "|Vivaldi-stable|helium)|WebcamOverlay-(small|medium|large))$"
+// they carry the titlebar tag like every other: picture-in-picture and webcam
+// overlays stay bare. j/clients cannot tell, so the rules are mirrored here;
+// Hyprland matches a rule's class as a whole string. (The Hermes HUD is
+// matched by title too, which the tracker does not keep; it is a
+// fullscreen-like overlay anyway.)
+//
+// Chromium-family browsers are not here: their rule is no_bar = "csd", a bar
+// exactly when the browser asks the compositor to draw its frame, and Omarchy
+// sets them to the system title bar, which asks. A browser switched back to
+// its own frame shows no bar, and its sweater then sits a bar's height high;
+// the request is Hyprland's alone, with no IPC to read it.
+#define SW_NO_BAR_CLASS "^WebcamOverlay-(small|medium|large)$"
 
 static bool omarchy_no_bar(json_object *o, const char *cls) {
   static regex_t re;

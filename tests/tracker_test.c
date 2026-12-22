@@ -537,6 +537,8 @@ static void test_titlebars(void) {
 
 // Windows Omarchy's rules give `hyprbars:no_bar` still carry the titlebar tag:
 // the frame and the knitted titlebar must not assume a bar they do not have.
+// Browsers are not among them: set to the system title bar, as Omarchy sets
+// them, they ask for one and get it.
 static void test_bare_windows(void) {
   struct sw_tracker t; struct log l;
   start(&t, &l);
@@ -556,15 +558,20 @@ static void test_bare_windows(void) {
   apply_clients(&t, c, 5, 0);
   const struct sw_window *a = win(&t, A);
   assert(a->titlebar && !a->no_bar && a->frame.y == 70 && a->frame.h == 430);
-  const uint64_t bare[] = { B, C, D, E };
+  const uint64_t browsers[] = { B, C };
+  for (size_t i = 0; i < sizeof browsers / sizeof browsers[0]; i++) {
+    const struct sw_window *w = win(&t, browsers[i]);
+    assert(w->titlebar && !w->no_bar && w->frame.y == w->rect.y - 30);
+  }
+  const uint64_t bare[] = { D, E };
   for (size_t i = 0; i < sizeof bare / sizeof bare[0]; i++) {
     const struct sw_window *w = win(&t, bare[i]);
     assert(w->tagged && w->no_bar && !w->titlebar);
     assert(memcmp(&w->frame, &w->rect, sizeof w->frame) == 0);
   }
-  // A whole-name match, as Hyprland's rules: a class that only starts like a
-  // browser keeps its bar.
-  struct client lookalike[] = { { A, "chromium-notes", 100, 100, 600, 400, 1, 0, 0, 0, .floating = true } };
+  // A whole-name match, as Hyprland's rules: a class that only starts like an
+  // overlay keeps its bar.
+  struct client lookalike[] = { { A, "WebcamOverlay-smallish", 100, 100, 600, 400, 1, 0, 0, 0, .floating = true } };
   apply_clients(&t, lookalike, 1, 10);
   assert(win(&t, A)->titlebar);
 
@@ -575,13 +582,14 @@ static void test_bare_windows(void) {
   o.bar_color = 0xff3b4252u;
   sw_tracker_set_options(&t, &o);
   assert(changes_for(&l, A) & SW_CHANGE_GEOMETRY);
-  assert(changes_for(&l, B) == 0 && changes_for(&l, E) == 0);
+  assert(changes_for(&l, B) & SW_CHANGE_GEOMETRY);         // a browser's bar too
+  assert(changes_for(&l, D) == 0 && changes_for(&l, E) == 0);
   // Options unchanged: nothing to redraw.
   clear(&l);
   sw_tracker_set_options(&t, &o);
   assert(changes_for(&l, A) == 0);
   sw_tracker_free(&t);
-  puts("PASS: windows Omarchy keeps bare (browsers, pip, webcam) get no titlebar; a recolour redraws the rest");
+  puts("PASS: windows Omarchy keeps bare (pip, webcam) get no titlebar, browsers on the system title bar do; a recolour redraws the rest");
 }
 
 // ---- the bar's layer ---------------------------------------------------------------
