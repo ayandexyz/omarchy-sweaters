@@ -55,10 +55,20 @@ explains why, and documents where the two libraries genuinely differ.
 
 ## Install
 
-For the current user, no sudo:
+The build tools and libraries, once (Omarchy is Arch-based):
 
 ```sh
+sudo pacman -S --needed base-devel pkgconf wayland cairo libpng json-c
+```
+
+Then, for the current user, no sudo:
+
+```sh
+git clone https://github.com/ayandexyz/omarchy-sweaters
+cd omarchy-sweaters
+make check-deps       # says if any tool or library is missing
 make install          # or scripts/install.sh [--no-autostart] [--no-widget]
+omarchy-sweaters status   # "daemon: running" means it is knitting
 ```
 
 That builds the program and puts, and only puts:
@@ -72,12 +82,32 @@ That builds the program and puts, and only puts:
 Your settings live in `~/.config/omarchy-sweaters/`, made on first run.
 Running `make install` again upgrades in place. If the daemon has stopped,
 `systemctl --user restart omarchy-sweaters` starts it again. Logs:
-`journalctl --user -u omarchy-sweaters`.
+`journalctl --user -u omarchy-sweaters`. If the bar card, menu or app grid
+still shows an older version after an upgrade, `omarchy restart shell`: the
+shell keeps the plugins it loaded in memory until it restarts.
+
+### The bar widget from its own repository
+
+The widget is also published on its own, as
+[omarchy-sweaters-widget](https://github.com/ayandexyz/omarchy-sweaters-widget),
+for the Omarchy plugin marketplace. To use that copy, install the program
+without the widget, at the commit the widget was checked against, then add the
+widget with Omarchy:
+
+```sh
+git clone https://github.com/ayandexyz/omarchy-sweaters && cd omarchy-sweaters && git checkout --detach b07cff340454b704dc05735fd258bd5fd78432ec && make check-deps && scripts/install.sh --no-widget
+omarchy plugin add https://github.com/ayandexyz/omarchy-sweaters-widget --enable
+```
+
+`omarchy plugin update` keeps that widget current, and `make install` here
+leaves it alone.
+
+### Extras
 
 Knitted app icons too, if you like (opt-in):
 
 ```sh
-make icons            # knits Omarchy's Papercraft icons, then: omarchy icons set knitted
+make icons            # knits Omarchy's Papercraft icons and switches to them
 ```
 
 They keep the theme's colour roles, so every theme switch recolours them. The
@@ -120,14 +150,23 @@ hotspot and animation is kept. If you pick another pointer theme later, it is
 left alone. Apps that are already open may keep the old pointer until they
 restart.
 
-To remove it:
+### Remove
+
+From the `omarchy-sweaters` folder:
 
 ```sh
 make uninstall        # or scripts/uninstall.sh --purge to drop your settings too
 ```
 
 Uninstalling stops the daemon, takes the widget off the bar and deletes every
-file above. Your settings are kept unless you pass `--purge`.
+file above, the extras included, putting back the bar's own background,
+Omarchy's menu, app grid, pointer and Papercraft icons. Your settings are kept
+unless you pass `--purge`. A widget added with `omarchy plugin add` is
+Omarchy's to remove:
+
+```sh
+omarchy plugin remove io.github.ayandexyz.omarchy-sweaters
+```
 
 ## Build
 
