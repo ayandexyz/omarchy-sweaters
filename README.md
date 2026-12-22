@@ -70,7 +70,8 @@ That builds the program and puts, and only puts:
 | `~/.config/omarchy/plugins/io.github.ayandexyz.omarchy-sweaters/` | the bar widget: left click for options, right click to pause |
 
 Your settings live in `~/.config/omarchy-sweaters/`, made on first run.
-Running `make install` again upgrades in place. Logs:
+Running `make install` again upgrades in place. If the daemon has stopped,
+`systemctl --user restart omarchy-sweaters` starts it again. Logs:
 `journalctl --user -u omarchy-sweaters`.
 
 Knitted app icons too, if you like (opt-in):

@@ -2,7 +2,7 @@
   "tooltip.on": "Sweaters on",
   "tooltip.paused": "Sweaters paused",
   "title": "Sweaters",
-  "notRunning": "The sweater daemon is not running. Start it with: systemctl --user start omarchy-sweaters",
+  "notRunning": "The sweater daemon is not running. It starts with each session; the Omarchy Sweaters README says how to start it now.",
   "notInstalled": "Omarchy Sweaters is not installed. This widget only controls it: install it from github.com/ayandexyz/omarchy-sweaters with make install.",
   "thisApp": "This app: %1",
   "width": "Width",
