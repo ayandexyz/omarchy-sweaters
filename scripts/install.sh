@@ -70,6 +70,11 @@ if (( widget )); then
   if [[ -L $target ]] || { [[ -e $target ]] && ! grep -qs "\"id\": \"$ID\"" "$target/manifest.json"; }; then
     echo "install.sh: $target exists and is not ours; leaving it" >&2
     widget=0
+  elif [[ -e $target/.git ]]; then
+    # Added with `omarchy plugin add` (the marketplace listing): Omarchy
+    # keeps that checkout up to date, so it is left exactly as it is.
+    say "$target/ (managed by omarchy plugin; left as is)"
+    widget=0
   fi
   if (( widget )); then
     mkdir -p "$PLUGINS"

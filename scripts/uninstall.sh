@@ -60,7 +60,10 @@ fi
 # plain folder: unload the widget, delete it, let the shell forget it. Only a
 # folder whose manifest is ours is ever deleted.
 target="$PLUGINS/$ID"
-if [[ -d $target && ! -L $target ]] && grep -qs "\"id\": \"$ID\"" "$target/manifest.json"; then
+if [[ -e $target/.git ]]; then
+  # Added with `omarchy plugin add`: that is Omarchy's to remove.
+  echo "uninstall.sh: the bar widget was added with omarchy plugin; remove it with: omarchy plugin remove $ID" >&2
+elif [[ -d $target && ! -L $target ]] && grep -qs "\"id\": \"$ID\"" "$target/manifest.json"; then
   if command -v "$OMARCHY" >/dev/null; then
     "$OMARCHY" plugin disable "$ID" >/dev/null 2>&1 || true
   fi

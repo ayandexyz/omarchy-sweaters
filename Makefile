@@ -88,7 +88,7 @@ TEST_CFLAGS := $(ALL_CFLAGS) -Itests
 SAN_FLAGS   := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
 OUTPUTS     := outputs
 
-.PHONY: all clean check-deps core preview catalogue bench test install uninstall icons menu apps cursor
+.PHONY: all clean check-deps core preview catalogue bench test install uninstall icons menu apps cursor widget-repo
 .DEFAULT_GOAL := all
 
 all: $(BIN) $(PREVIEW)
@@ -155,6 +155,15 @@ cursor:
 
 uninstall:
 	scripts/uninstall.sh
+
+# The bar widget is listed in the Omarchy plugin marketplace from its own
+# repository, which needs the plugin at its root. plugin/ stays the source;
+# this copies it there, leaving that repository's README, LICENSE and .git.
+WIDGET_REPO ?= ../omarchy-sweaters-widget
+widget-repo:
+	@test -d $(WIDGET_REPO) || { echo "no $(WIDGET_REPO); set WIDGET_REPO"; exit 1; }
+	rm -rf $(WIDGET_REPO)/i18n
+	cp -r plugin/. $(WIDGET_REPO)/
 
 # One sheet of ten sweaters, as `make preview` does upstream.
 preview: $(PREVIEW)

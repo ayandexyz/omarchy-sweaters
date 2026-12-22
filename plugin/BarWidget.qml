@@ -11,9 +11,12 @@ import qs.Ui
 //
 // State comes from settings.conf itself, watched, so the icon follows a
 // change made anywhere (the command line, a hand edit) and nothing polls.
-// The one process the widget starts, `omarchy-sweaters status`, runs only
-// when the card opens, to learn whether the daemon runs and which app is
-// focused.
+// `omarchy-sweaters status` runs only when the card opens, to learn whether
+// the daemon runs and which app is focused.
+//
+// Both reads are capped in bytes by `head` before the shell buffers them, and
+// killed with everything they started by `timeout`, so a huge or never-ending
+// file (a FIFO, say) or a stuck program cannot hold memory or the bar.
 BarWidget {
   id: root
   moduleName: "io.github.ayandexyz.omarchy-sweaters"
@@ -29,6 +32,8 @@ BarWidget {
   property bool barKnitted: false
 
   // From `omarchy-sweaters status`, refreshed whenever the card opens.
+  // installed is false when the command printed nothing it recognised.
+  property bool installed: true
   property bool daemonRunning: true
   property string focusedClass: ""
   property bool focusedOn: true
@@ -39,6 +44,23 @@ BarWidget {
   readonly property string settingsPath:
     (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config")
     + "/omarchy-sweaters/settings.conf"
+
+  // Ceilings, each read as limit + 1 bytes so an overflow is seen and
+  // refused rather than parsed truncated. The real files are ~1.2 KiB and
+  // ~250 bytes.
+  readonly property int maxSettingsBytes: 16384
+  readonly property int maxStatusBytes: 4096
+  property bool settingsStale: false
+
+  // Bytes, not UTF-16 units, so a multibyte file cannot slip one past.
+  function byteLength(text) {
+    return unescape(encodeURIComponent(String(text || ""))).length
+  }
+
+  function loadSettings() {
+    if (settingsProcess.running) root.settingsStale = true
+    else settingsProcess.running = true
+  }
 
   // The commands' own vocabularies. A value only ever reaches a shell
   // command after matching one of these, never from a file or another process.
@@ -79,17 +101,23 @@ BarWidget {
   }
 
   // Only two lines matter: "daemon: running" and "focused: on <class>".
+  // No "daemon:" line at all means the command is missing or failed.
   function readStatus(text) {
-    let running = false, cls = "", on = true
+    let known = false, running = false, cls = "", on = true
+    if (root.byteLength(text) > root.maxStatusBytes) text = ""
     for (const line of String(text || "").split("\n")) {
       const daemon = line.match(/^daemon:\s+(.*)$/)
-      if (daemon) running = daemon[1].trim() === "running"
+      if (daemon) {
+        known = true
+        running = daemon[1].trim() === "running"
+      }
       const focused = line.match(/^focused:\s+(on|off)\s+(.+)$/)
       if (focused) {
         on = focused[1] === "on"
         cls = focused[2].trim().slice(0, 128)
       }
     }
+    root.installed = known
     root.daemonRunning = running
     root.focusedClass = cls
     root.focusedOn = on
@@ -97,19 +125,40 @@ BarWidget {
 
   onPopupOpenChanged: if (popupOpen && !statusProcess.running) statusProcess.running = true
 
+  Component.onCompleted: root.loadSettings()
+
+  // Only a change signal: preload off, so the file itself is read by the
+  // capped process below, never whole into the shell.
   FileView {
     path: root.settingsPath
+    preload: false
     watchChanges: true
     printErrors: false
-    onFileChanged: reload()
-    onLoaded: root.readSettings(text())
-    onLoadFailed: root.readSettings("")
+    onFileChanged: root.loadSettings()
   }
 
+  // No shell: the path is one argument. stderr is not collected.
+  Process {
+    id: settingsProcess
+    running: false
+    command: ["timeout", "-k", "1", "2", "head", "-c", String(root.maxSettingsBytes + 1), "--", root.settingsPath]
+    stdout: StdioCollector {
+      waitForEnd: true
+      // Too big: keep what is shown rather than guess from part of it.
+      onStreamFinished: if (root.byteLength(text) <= root.maxSettingsBytes) root.readSettings(text)
+    }
+    onExited: if (root.settingsStale) {
+      root.settingsStale = false
+      root.loadSettings()
+    }
+  }
+
+  // A fixed script, nothing interpolated; stderr goes nowhere.
   Process {
     id: statusProcess
     running: false
-    command: ["omarchy-sweaters", "status"]
+    command: ["timeout", "-k", "1", "3", "sh", "-c",
+              "omarchy-sweaters status 2>/dev/null | head -c " + (root.maxStatusBytes + 1)]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.readStatus(text)
@@ -174,7 +223,7 @@ BarWidget {
         visible: !root.daemonRunning
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
-        text: strings.t("notRunning")
+        text: root.installed ? strings.t("notRunning") : strings.t("notInstalled")
         color: Commons.Color.popups.text
         opacity: 0.75
         font.family: Style.font.family

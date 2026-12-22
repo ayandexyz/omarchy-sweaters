@@ -110,6 +110,21 @@ rm -rf "$HOME/.config/omarchy/plugins/$ID"
 [[ -z $(files) ]] || fail "foreign-folder case left:$(echo; files)"
 echo "PASS: a folder that is not ours is neither replaced nor deleted"
 
+# ---- the widget from the marketplace, a checkout `omarchy plugin` keeps -----------------
+widget="$HOME/.config/omarchy/plugins/$ID"
+mkdir -p "$widget/.git"
+cp -r "$ROOT/plugin/." "$widget/"
+echo local >"$widget/BarWidget.qml"
+"$ROOT/scripts/install.sh" --no-autostart >"$T/out"
+grep -q "managed by omarchy plugin" "$T/out" || fail "install did not say it left the checkout"
+[[ $(cat "$widget/BarWidget.qml") == local && -d $widget/.git ]] || fail "install replaced the marketplace checkout"
+"$ROOT/scripts/uninstall.sh" --purge 2>"$T/err" >/dev/null
+grep -q "omarchy plugin remove $ID" "$T/err" || fail "uninstall did not point at omarchy plugin remove"
+[[ -d $widget/.git ]] || fail "uninstall deleted the marketplace checkout"
+rm -rf "$widget"
+[[ -z $(files) ]] || fail "marketplace case left:$(echo; files)"
+echo "PASS: a widget added with omarchy plugin is left to omarchy plugin"
+
 # ---- options ----------------------------------------------------------------------------
 : >"$LOG"
 "$ROOT/scripts/install.sh" --no-autostart --no-widget >/dev/null
