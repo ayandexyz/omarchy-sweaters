@@ -97,7 +97,7 @@ without the widget, at the commit the widget was checked against, then add the
 widget with Omarchy:
 
 ```sh
-git clone https://github.com/ayandexyz/omarchy-sweaters && cd omarchy-sweaters && git checkout --detach 334719e7b68df9e567ba18c74fd48e2359623866 && make check-deps && scripts/install.sh --no-widget
+git clone https://github.com/ayandexyz/omarchy-sweaters && cd omarchy-sweaters && git checkout --detach 74115b05b5a0f147b6a9a4ea8b77ed58f9dc4e2c && make check-deps && scripts/install.sh --no-widget
 omarchy plugin add https://github.com/ayandexyz/omarchy-sweaters-widget --enable
 ```
 
