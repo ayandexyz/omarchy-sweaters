@@ -16,7 +16,7 @@ void sw_settings_init(struct sw_settings *s) {
   memset(s, 0, sizeof *s);
   s->enabled = true;
   s->width = 12.f;
-  snprintf(s->pattern, sizeof s->pattern, "by-app");
+  snprintf(s->pattern, sizeof s->pattern, "atelier-slack");
   s->theme_colours = true;
   s->inactive = SW_INACTIVE_COLOUR;
   s->apps_on = true;

@@ -2,6 +2,8 @@
 
 Knitted borders for your windows on Hyprland. 🧶
 
+![Four overlapping windows edged with knitted sweaters: Spotify checks, Paper blue, Figma colour blocks and Slack confetti in front](docs/hero.png)
+
 A Linux/Wayland port of [Window Sweaters](https://github.com/saragordic/window-sweaters)
 for macOS. Same procedural knit renderer, same 37 hand-picked colourways, same
 chart format — running on Omarchy instead of Apple Silicon.
@@ -209,9 +211,10 @@ omarchy-sweaters pause | resume | toggle
 omarchy-sweaters app off            # the focused window's app; or name a class:
 omarchy-sweaters app off kitty      # classes as `omarchy-sweaters --track` shows
 omarchy-sweaters apps on            # every app, clearing exceptions
-omarchy-sweaters width 14           # band width (macOS presets: 6 8 12 14 18 28)
+omarchy-sweaters width 14           # band width (12 by default; macOS presets: 6 8 12 14 18 28)
 omarchy-sweaters pattern            # list patterns; `pattern zigzag` for all apps,
-                                    # `pattern by-app` for each app's own
+                                    # `pattern by-app` for each app's own (the
+                                    # default is atelier-slack on every app)
 omarchy-sweaters colours app        # each app's original colours; `colours theme`
                                     # (the default) knits in the Omarchy theme's
 omarchy-sweaters inactive dim       # unfocused windows: colour, dim or grey

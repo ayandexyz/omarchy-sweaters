@@ -8,7 +8,7 @@
 //
 //   enabled  = yes            # no = paused: nothing drawn, nothing lost
 //   width    = 12             # band width, logical px (2..64)
-//   pattern  = by-app         # by-app | none | any chart name
+//   pattern  = atelier-slack  # by-app | none | any chart name
 //   colours  = theme          # theme (the Omarchy theme's) | app (the originals)
 //   inactive = colour         # colour | dim | grey, for unfocused windows
 //   apps     = on             # the default for every app...
@@ -53,7 +53,7 @@ struct sw_settings {
   int exception_count, exception_cap;
 };
 
-// Defaults: the macOS app's.
+// Defaults: the macOS app's, except the pattern: Slack's sweater on every app.
 void sw_settings_init(struct sw_settings *s);
 void sw_settings_free(struct sw_settings *s);
 

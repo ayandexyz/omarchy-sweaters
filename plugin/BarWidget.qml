@@ -26,7 +26,7 @@ BarWidget {
   // From settings.conf. Named so as not to shadow Item's own `enabled`.
   property bool knitting: true
   property string widthValue: "12"
-  property string patternValue: "by-app"
+  property string patternValue: "atelier-slack"
   property string coloursValue: "theme"
   property string inactiveValue: "colour"
   property bool barKnitted: false
@@ -125,7 +125,7 @@ BarWidget {
   // settings.conf is `key = value` with # comments; missing keys keep the
   // daemon's defaults, so start from those on every read.
   function readSettings(text) {
-    let knitting = true, width = "12", pattern = "by-app", colours = "theme", look = "colour", bar = false,
+    let knitting = true, width = "12", pattern = "atelier-slack", colours = "theme", look = "colour", bar = false,
         titlebar = true
     for (const raw of String(text || "").split("\n")) {
       const line = raw.replace(/#.*/, "").trim()

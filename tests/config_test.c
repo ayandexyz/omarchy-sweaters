@@ -46,7 +46,7 @@ static void write_file(const char *path, const char *text) {
 static void test_parse(void) {
   struct sw_settings s;
   sw_settings_init(&s);
-  assert(s.enabled && s.width == 12.f && !strcmp(s.pattern, "by-app"));
+  assert(s.enabled && s.width == 12.f && !strcmp(s.pattern, "atelier-slack"));
   assert(s.inactive == SW_INACTIVE_COLOUR && s.apps_on && s.exception_count == 0);
 
   int skipped = sw_settings_parse(&s,
@@ -274,6 +274,8 @@ static void test_bar_settings_and_theme(void) {
   sw_settings_init(&s);
   assert(!s.bar && !strcmp(s.bar_pattern, "same") && !s.bar_restore[0]);
   // same follows the window pattern; by-app is plain on the bar.
+  assert(!strcmp(sw_settings_bar_chart(&s), "atelier-slack"));
+  snprintf(s.pattern, sizeof s.pattern, "by-app");
   assert(!strcmp(sw_settings_bar_chart(&s), "none"));
   snprintf(s.pattern, sizeof s.pattern, "zigzag");
   assert(!strcmp(sw_settings_bar_chart(&s), "zigzag"));

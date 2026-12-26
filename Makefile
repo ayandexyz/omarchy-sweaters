@@ -88,7 +88,7 @@ TEST_CFLAGS := $(ALL_CFLAGS) -Itests
 SAN_FLAGS   := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
 OUTPUTS     := outputs
 
-.PHONY: all clean check-deps core preview catalogue bench test install uninstall icons menu apps cursor widget-repo
+.PHONY: all clean check-deps core preview hero catalogue bench test install uninstall icons menu apps cursor widget-repo
 .DEFAULT_GOAL := all
 
 all: $(BIN) $(PREVIEW)
@@ -169,6 +169,10 @@ widget-repo:
 preview: $(PREVIEW)
 	@mkdir -p $(OUTPUTS)
 	$(PREVIEW) $(OUTPUTS)/collection-preview.png
+
+# The README and marketplace hero: overlapping windows, Slack in front.
+hero: $(PREVIEW)
+	$(PREVIEW) --hero docs/hero.png
 
 # The full catalogue, named exactly like the macOS docs/collection/*.png, so
 # scripts/compare-collection.py can diff the two directories file by file.

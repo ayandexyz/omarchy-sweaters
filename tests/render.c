@@ -448,6 +448,32 @@ static void chrome_preview(const char* path) {
   write_image(c,path); CGContextRelease(c);
 }
 
+// Not upstream: the README and marketplace hero. A cascade of windows, back to
+// front, each in its app's own sweater, Slack (the default pattern) in front.
+// Interiors are a dark editor with a few lines of muted "text".
+static void hero_preview(const char* path) {
+  const char* apps[] = { "Spotify", "Paper", "Figma", "Slack" };
+  const int W = 1280, H = 800;
+  CGContextRef c = canvas(W, H, 2);
+  CGContextSetRGBFillColor(c, .972, .949, .898, 1); CGContextFillRect(c, CGRectMake(0, 0, W, H));
+  for (int i = 0; i < 4; i++) {
+    const struct app_rule* r = knit_app_rule(apps[i]); assert(r);
+    CGRect win = CGRectMake(150 + i * 170, 70 + i * 160, 1200, 800);
+    knit_flush_cache();
+    knit_draw(c, win, 22, 30, r->color, knit_chart_index(r->chart), 0, 1);
+    CGPathRef p = CGPathCreateWithRoundedRect(win, 22, 22, NULL);
+    CGContextSetRGBFillColor(c, .102, .106, .149, 1);
+    CGContextAddPath(c, p); CGContextFillPath(c); CFRelease(p);
+    static const float lines[] = { 220, 300, 160, 260, 120 };
+    for (int l = 0; l < 5; l++) {
+      CGContextSetRGBFillColor(c, l % 2 ? .48 : .36, l % 2 ? .52 : .44, l % 2 ? .66 : .58, 1);
+      CGContextFillRect(c, CGRectMake(win.origin.x + 36 + (l == 2 || l == 3) * 28,
+                                      win.origin.y + 38 + l * 26, lines[l], 9));
+    }
+  }
+  write_image(c, path); CGContextRelease(c);
+}
+
 static uint32_t pixel(CGContextRef c,int x,int y) {
   return *(uint32_t*)((char*)CGBitmapContextGetData(c)+y*CGBitmapContextGetBytesPerRow(c)+x*4);
 }
@@ -732,6 +758,7 @@ int main(int argc,char** argv) {
   else if(argc>2 && !strcmp(argv[1],"--chrome")) chrome_preview(argv[2]);
   else if(argc>2 && !strcmp(argv[1],"--patterns")) patterns_preview(argv[2]);
   else if(argc>2 && !strcmp(argv[1],"--styles")) styles_comparison(argv[2]);
+  else if(argc>2 && !strcmp(argv[1],"--hero")) hero_preview(argv[2]);
   else if(argc>1) preview(argv[1]);
   else { verify(); verify_lru_tile_cache(); verify_inactive_grey(); }
   knit_flush_cache();
