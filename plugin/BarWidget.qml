@@ -1,7 +1,6 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
@@ -77,7 +76,7 @@ BarWidget {
   readonly property var colourSources: ["theme", "app"]
   readonly property var looks: ["colour", "dim", "grey"]
 
-  Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   function sweaters(args) {
     root.bar.run("omarchy-sweaters " + args)
@@ -89,7 +88,7 @@ BarWidget {
   readonly property var chartName: /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
   function setPattern(name) {
     if (!root.chartName.test(name) || root.allPatterns.indexOf(name) < 0) return
-    Util.execArgv(["omarchy-sweaters", "pattern", name])
+    Commons.Util.execArgv(["omarchy-sweaters", "pattern", name])
   }
 
   // `omarchy-sweaters pattern` prints "  name   note" lines, the current one
@@ -250,13 +249,13 @@ BarWidget {
     bar: root.bar
     owner: root
     open: root.popupOpen
-    contentWidth: popup.fittedContentWidth(Style.space(300))
+    contentWidth: popup.fittedContentWidth(Commons.Style.space(300))
     contentHeight: popup.fittedContentHeight(column.implicitHeight)
 
     Column {
       id: column
       width: parent.width
-      spacing: Style.space(8)
+      spacing: Commons.Style.space(8)
 
       Item {
         width: parent.width
@@ -269,8 +268,8 @@ BarWidget {
           textFormat: Text.PlainText
           text: strings.t("title")
           color: Commons.Color.popups.text
-          font.family: Style.font.family
-          font.pixelSize: Style.font.subtitle
+          font.family: Commons.Style.font.family
+          font.pixelSize: Commons.Style.font.subtitle
           font.bold: true
         }
         ToggleSwitch {
@@ -291,8 +290,8 @@ BarWidget {
         text: root.installed ? strings.t("notRunning") : strings.t("notInstalled")
         color: Commons.Color.popups.text
         opacity: 0.75
-        font.family: Style.font.family
-        font.pixelSize: Style.font.bodySmall
+        font.family: Commons.Style.font.family
+        font.pixelSize: Commons.Style.font.bodySmall
       }
 
       Item {
@@ -304,15 +303,15 @@ BarWidget {
           id: appLabel
           anchors.left: parent.left
           anchors.right: appSwitch.left
-          anchors.rightMargin: Style.space(8)
+          anchors.rightMargin: Commons.Style.space(8)
           anchors.verticalCenter: parent.verticalCenter
           elide: Text.ElideRight
           // The class comes from another program: plain text only.
           textFormat: Text.PlainText
           text: strings.t("thisApp").arg(root.focusedClass)
           color: Commons.Color.popups.text
-          font.family: Style.font.family
-          font.pixelSize: Style.font.body
+          font.family: Commons.Style.font.family
+          font.pixelSize: Commons.Style.font.body
         }
         ToggleSwitch {
           id: appSwitch
@@ -340,8 +339,8 @@ BarWidget {
           textFormat: Text.PlainText
           text: strings.t("knitBar")
           color: Commons.Color.popups.text
-          font.family: Style.font.family
-          font.pixelSize: Style.font.body
+          font.family: Commons.Style.font.family
+          font.pixelSize: Commons.Style.font.body
         }
         ToggleSwitch {
           id: barSwitch
@@ -367,8 +366,8 @@ BarWidget {
           textFormat: Text.PlainText
           text: strings.t("knitTitlebars")
           color: Commons.Color.popups.text
-          font.family: Style.font.family
-          font.pixelSize: Style.font.body
+          font.family: Commons.Style.font.family
+          font.pixelSize: Commons.Style.font.body
         }
         ToggleSwitch {
           id: titlebarSwitch
@@ -425,7 +424,7 @@ BarWidget {
         id: allList
         width: parent.width
         visible: root.allOpen
-        height: visible ? Math.min(allColumn.implicitHeight, Style.space(240)) : 0
+        height: visible ? Math.min(allColumn.implicitHeight, Commons.Style.space(240)) : 0
         contentHeight: allColumn.implicitHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -433,7 +432,7 @@ BarWidget {
         Column {
           id: allColumn
           width: allList.width
-          spacing: Style.space(6)
+          spacing: Commons.Style.space(6)
 
           Repeater {
             // Two shelves: plain patterns, then a sweater for each app.
@@ -445,7 +444,7 @@ BarWidget {
               id: shelf
               required property var modelData
               width: allColumn.width
-              spacing: Style.space(4)
+              spacing: Commons.Style.space(4)
               readonly property var names:
                 root.allPatterns.filter(n => root.isAppSweater(n) === shelf.modelData.apps)
               visible: names.length > 0
@@ -456,14 +455,14 @@ BarWidget {
               }
               Flow {
                 width: parent.width
-                spacing: Style.space(4)
+                spacing: Commons.Style.space(4)
                 Repeater {
                   model: shelf.names
                   delegate: Button {
                     required property string modelData
                     bordered: true
                     foreground: Commons.Color.popups.text
-                    fontSize: Style.font.bodySmall
+                    fontSize: Commons.Style.font.bodySmall
                     text: root.patternLabel(modelData)
                     selected: modelData === root.patternValue
                     onClicked: root.setPattern(modelData)
